@@ -58,3 +58,17 @@ values:
     value: ''
   - key: skuId3
     value: ''
+  - key: pubA
+    value: ''
+  - key: pubA_L
+    value: ''
+  - key: pubA_M
+    value: ''
+  - key: pubB
+    value: ''
+  - key: pubB_30
+    value: ''
+  - key: pubF
+    value: ''
+  - key: pubF_M
+    value: ''

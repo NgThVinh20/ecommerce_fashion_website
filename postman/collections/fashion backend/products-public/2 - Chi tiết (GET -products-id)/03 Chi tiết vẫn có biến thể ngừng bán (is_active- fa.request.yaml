@@ -1,0 +1,16 @@
+$kind: http-request
+name: "03 Chi tiết vẫn có biến thể ngừng bán (is_active: false), giá cao nhất về 150k"
+url: "{{baseUrl}}/api/v1/products/{{pubA}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Vẫn trả 2 biến thể', () => pm.expect(d.skus.length).to.eql(2));
+      pm.test('Biến thể L ngừng bán', () => pm.expect(d.skus.find(s => s.id_sku === Number(pm.environment.get('pubA_L'))).is_active).to.eql(false));
+      pm.test('max_price = 150000', () => pm.expect(Number(d.max_price)).to.eql(150000));
+    language: text/javascript
+order: 3000

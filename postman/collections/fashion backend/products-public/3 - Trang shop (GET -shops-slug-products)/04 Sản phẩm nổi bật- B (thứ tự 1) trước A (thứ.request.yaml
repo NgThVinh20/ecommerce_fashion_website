@@ -1,0 +1,17 @@
+$kind: http-request
+name: "04 Sản phẩm nổi bật: B (thứ tự 1) trước A (thứ tự 2)"
+url: "{{baseUrl}}/api/v1/shops/{{shopSlug}}/products/featured"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.map(p => p.id_product); const v = k => Number(pm.environment.get(k));
+      pm.test('Tối đa 10', () => pm.expect(ids.length).to.be.at.most(10));
+      pm.test('Đều là nổi bật', () => pm.response.json().data.forEach(p => pm.expect(p.is_featured).to.eql(true)));
+      pm.test('B đứng trước A', () => pm.expect(ids.indexOf(v('pubB'))).to.be.below(ids.indexOf(v('pubA'))));
+      pm.test('Không có sản phẩm ẩn / cấm', () => ['pubC','pubD'].forEach(k => pm.expect(ids).to.not.include(v(k))));
+    language: text/javascript
+order: 4000

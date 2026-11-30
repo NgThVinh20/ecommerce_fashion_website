@@ -1,0 +1,18 @@
+$kind: http-request
+name: 01 Chỉ thấy sản phẩm ACTIVE còn biến thể đang bán (A, B)
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}"
+method: GET
+queryParams:
+  q: public {{ts}}
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.map(p => p.id_product); const v = k => Number(pm.environment.get(k));
+      pm.test('Chỉ có: pubA, pubB', () => pm.expect(ids.slice().sort()).to.eql(["pubA", "pubB"].map(v).sort()));
+      pm.test('Không thấy C (ẩn), D (cấm), E (xóa), F (hết biến thể)', () => ['pubC','pubD','pubE','pubF'].forEach(k => pm.expect(ids).to.not.include(v(k))));
+      pm.test('meta.total = 2', () => pm.expect(pm.response.json().meta.total).to.eql(2));
+    language: text/javascript
+order: 1000

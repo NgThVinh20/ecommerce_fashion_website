@@ -1,9 +1,9 @@
 // Sản phẩm công khai cho khách
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../../lib/prisma';
-import { toSearchText } from '../../lib/slug';
-import { AppError } from '../../middlewares/errorHandler';
-import * as shopService from '../shops/shops.service';
+import { prisma } from '../../../lib/prisma';
+import { toSearchText } from '../../../lib/slug';
+import { AppError } from '../../../middlewares/errorHandler';
+import * as shopService from '../../shops/shops.service';
 import type { ProductSort, SearchProductsQuery, ShopProductsQuery } from './public-products.schema';
 
 const MAX_FEATURED = 10;

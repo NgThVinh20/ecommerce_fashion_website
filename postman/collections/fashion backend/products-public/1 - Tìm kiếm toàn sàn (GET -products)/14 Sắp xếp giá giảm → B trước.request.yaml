@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}&sort=price_desc"
+method: GET
+queryParams:
+  q: public {{ts}}
+  sort: price_desc
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.map(p => p.id_product); const v = k => Number(pm.environment.get(k));
+      pm.test('B đứng đầu', () => pm.expect(ids[0]).to.eql(v('pubB')));
+    language: text/javascript
+order: 14000

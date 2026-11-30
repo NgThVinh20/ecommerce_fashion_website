@@ -1,0 +1,36 @@
+$kind: http-request
+name: "07 Tạo pubC: Quần short"
+url: "{{baseUrl}}/api/v1/seller/products"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: product_name
+      value: Quần short Public {{ts}}
+    - type: text
+      key: id_category
+      value: "{{leafCat}}"
+    - type: text
+      key: description
+      value: Sản phẩm test API công khai
+    - type: text
+      key: skus
+      value: '[{"sku_code": "PUB-{{ts}}-C-M", "size": "M", "color": "Đen", "price": 100000, "stock": 10}]'
+    - type: file
+      key: images
+      src:
+        - test.png
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('pubC', d.id_product);
+      d.skus.forEach(s => pm.environment.set('pubC_' + s.size, s.id_sku));
+    language: text/javascript
+order: 7000

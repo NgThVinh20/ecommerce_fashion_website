@@ -1,0 +1,3 @@
+$kind: collection
+name: 3 - Trang shop (GET /shops/:slug/products)
+order: 4000

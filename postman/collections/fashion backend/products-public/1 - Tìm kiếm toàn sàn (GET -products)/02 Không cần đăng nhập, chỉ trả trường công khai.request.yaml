@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}"
+method: GET
+queryParams:
+  q: public {{ts}}
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const p = pm.response.json().data[0];
+      pm.test('Có ảnh đại diện, khoảng giá, lượt bán, shop', () => { pm.expect(p.image).to.be.a('string'); pm.expect(p).to.have.property('min_price'); pm.expect(p).to.have.property('sold_count'); pm.expect(p.shop.slug).to.eql(pm.environment.get('shopSlug')); });
+      pm.test('Không lộ trường nội bộ', () => ['status','ban_reason','search_name','images','id_category','skus'].forEach(k => pm.expect(p).to.not.have.property(k)));
+    language: text/javascript
+order: 2000

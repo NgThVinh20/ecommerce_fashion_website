@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}&min_price=260000&max_price=390000"
+method: GET
+queryParams:
+  q: public {{ts}}
+  min_price: "260000"
+  max_price: "390000"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.map(p => p.id_product); const v = k => Number(pm.environment.get(k));
+      pm.test('Chỉ có: không có sản phẩm nào', () => pm.expect(ids.slice().sort()).to.eql([].map(v).sort()));
+    language: text/javascript
+order: 11000

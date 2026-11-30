@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products/{{pubA}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Breadcrumb 3 cấp, kết thúc ở Áo thun', () => { const p = d.category.path; pm.expect(p.length).to.eql(3); pm.expect(p[0].id_category).to.eql(Number(pm.environment.get('parentCat'))); pm.expect(p[2].id_category).to.eql(Number(pm.environment.get('catL3'))); });
+      pm.test('Có 2 biến thể, không lộ sku_code', () => { pm.expect(d.skus.length).to.eql(2); d.skus.forEach(s => pm.expect(s).to.not.have.property('sku_code')); });
+      pm.test('Có đủ ảnh, mô tả, lượt bán, shop', () => { pm.expect(d.images).to.be.an('array').that.is.not.empty; pm.expect(d).to.have.property('sold_count'); pm.expect(d.shop.slug).to.eql(pm.environment.get('shopSlug')); });
+      pm.test('Không lộ trường nội bộ', () => ['status','ban_reason','search_name','id_shop','id_category'].forEach(k => pm.expect(d).to.not.have.property(k)));
+    language: text/javascript
+order: 1000

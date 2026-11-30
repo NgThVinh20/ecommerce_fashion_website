@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middlewares/auth';
-import { adminCategoryRoutes } from '../modules/categories/categories.routes';
-import { adminShopRoutes } from '../modules/shops/shop.route';
-import { adminProductRoutes } from '../modules/products/products.routes';
+import { adminCategoryRoutes } from '../modules/categories/admin/admin-categories.routes';
+import { adminShopRoutes } from '../modules/shops/admin/admin-shops.routes';
+import { adminProductRoutes } from '../modules/products/admin/admin-products.routes';
 
 export const adminRoutes = Router();
 

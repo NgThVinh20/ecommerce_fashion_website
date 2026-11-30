@@ -71,6 +71,7 @@ model Shop {
   name_updated_at     DateTime?    
   user User @relation(fields: [id_user], references: [id_user])
   products Product[]
+  shop_categories ShopCategory[]
 
   @@map("shops")
 }
@@ -122,6 +123,7 @@ model Product {
   shop     Shop     @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
   category Category @relation(fields: [id_category], references: [id_category], onDelete: Restrict)
   skus     Sku[]
+  shop_categories ProductShopCategory[]
 
   @@index([id_shop, status])
   @@index([id_category, status])
@@ -150,3 +152,32 @@ model Sku {
   @@map("skus")
 }
 
+model ShopCategory {
+  id_shop_category Int      @id @default(autoincrement())
+  id_shop          Int
+  name             String   @db.VarChar(100)
+  sort_order       Int      @default(0)
+  is_visible       Boolean  @default(true)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  shop     Shop                  @relation(fields: [id_shop], references: [id_shop], onDelete: Cascade)
+  products ProductShopCategory[]
+
+  @@unique([id_shop, name])
+  @@index([id_shop, sort_order])
+  @@map("shop_categories")
+}
+
+model ProductShopCategory {
+  id_product       Int
+  id_shop_category Int
+  created_at       DateTime @default(now())
+
+  product       Product      @relation(fields: [id_product], references: [id_product], onDelete: Cascade)
+  shop_category ShopCategory @relation(fields: [id_shop_category], references: [id_shop_category], onDelete: Cascade)
+
+  @@id([id_product, id_shop_category])
+  @@index([id_shop_category])
+  @@map("product_shop_categories")
+}

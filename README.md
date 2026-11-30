@@ -101,11 +101,12 @@ src/
 ├── config/        Đọc và kiểm tra biến môi trường (env.ts)
 ├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
-├── modules/       Mỗi mô-đun: routes, controller, service, schema
+├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
+│                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
 │   ├── auth/        Đăng ký, đăng nhập, token, xác thực email
-│   ├── categories/  Loại mặt hàng của sàn
-│   ├── shops/       Shop, hồ sơ người bán
-│   └── products/    Sản phẩm, biến thể (SKU), ảnh (Cloudinary), admin kiểm duyệt
+│   ├── categories/  Danh mục sàn (gốc: xem cây công khai; admin/: thêm, sửa, xóa) và danh mục shop (shop/)
+│   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
+│   └── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
 prisma/            schema.prisma, migrations, seed.ts
 postman/           Bộ request kiểm thử API
@@ -245,4 +246,25 @@ Cấm và gỡ cấm đều gửi email cho chủ shop.
 - Chỉ hiện sản phẩm `ACTIVE`, thuộc shop `ACTIVE` và còn ít nhất một biến thể đang bán. Sản phẩm ẩn, bị cấm, đã xóa hoặc của shop bị khóa trả 404 `PRODUCT_NOT_FOUND`.
 - Không trả các trường nội bộ: `status`, `ban_reason`, `search_name`, `sku_code`.
 - `page` mặc định 1, `limit` mặc định 20 (tối đa 50). `min_price` > `max_price` trả 400.
+
+### Danh mục shop
+
+Danh mục riêng của từng shop (ví dụ "Hàng mới về", "Sale"), dùng để chia tab trên trang shop. Khác với danh mục sàn: không ảnh hưởng hoa hồng và tìm kiếm toàn sàn.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /seller/shop-categories | SELLER | Danh sách danh mục của shop, kèm số sản phẩm |
+| POST | /seller/shop-categories | SELLER | Tạo danh mục `{ name, is_visible? }` (tối đa 20) |
+| PATCH | /seller/shop-categories/reorder | SELLER | Sắp xếp `{ ids: [...] }`, gửi đủ id các danh mục theo thứ tự mới |
+| PATCH | /seller/shop-categories/:id | SELLER | Đổi tên, ẩn / hiện |
+| DELETE | /seller/shop-categories/:id | SELLER | Xóa danh mục; sản phẩm không bị xóa, chỉ bị gỡ khỏi danh mục |
+| GET | /seller/shop-categories/:id/products | SELLER | Sản phẩm đang nằm trong danh mục |
+| POST | /seller/shop-categories/:id/products | SELLER | Gắn sản phẩm `{ product_ids: [...] }` (bỏ qua sản phẩm đã gắn) |
+| DELETE | /seller/shop-categories/:id/products | SELLER | Gỡ sản phẩm `{ product_ids: [...] }` |
+| GET | /shops/:slug/categories | Công khai | Các tab danh mục đang hiện của shop, kèm số sản phẩm đang bán |
+| GET | /shops/:slug/products?shop_category=:id | Công khai | Lọc sản phẩm của shop theo danh mục shop |
+
+- Tên danh mục không trùng trong cùng shop, không phân biệt hoa thường: 409 `SHOP_CATEGORY_EXISTS`. Quá 20 danh mục: 422 `SHOP_CATEGORY_LIMIT`.
+- Danh mục không thuộc shop mình, hoặc danh mục đang ẩn khi lọc công khai: 404 `SHOP_CATEGORY_NOT_FOUND`.
+- Gắn sản phẩm không thuộc shop hoặc đã xóa: 404 `PRODUCT_NOT_FOUND`. `reorder` thiếu hoặc thừa id: 400 `INVALID_ORDER`.
 

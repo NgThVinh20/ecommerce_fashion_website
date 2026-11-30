@@ -3,7 +3,7 @@ import { authRoutes } from '../modules/auth/auth.routes';
 import { categoryRoutes } from '../modules/categories/categories.routes';
 import { publicProductRoutes } from '../modules/products/products.routes';
 import { adminRoutes } from './admin.routes';
-import { shopRoutes } from '../modules/shops/shop.route';
+import { shopRoutes } from '../modules/shops/shops.routes';
 import { sellerRoutes } from './seller.route';
 
 export const apiRoutes = Router();

@@ -1,0 +1,19 @@
+$kind: http-request
+name: 14 Ngừng bán SKU duy nhất của pubF (hết biến thể đang bán)
+url: "{{baseUrl}}/api/v1/seller/products/{{pubF}}/skus/{{pubF_M}}"
+method: PATCH
+body:
+  type: formdata
+  content:
+    - type: text
+      key: is_active
+      value: "false"
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 14000

@@ -1,0 +1,16 @@
+$kind: http-request
+name: 12 min_price > max_price → 400
+url: "{{baseUrl}}/api/v1/products?min_price=500000&max_price=100000"
+method: GET
+queryParams:
+  min_price: "500000"
+  max_price: "100000"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 400', () => pm.response.to.have.status(400));
+      pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));
+    language: text/javascript
+order: 12000

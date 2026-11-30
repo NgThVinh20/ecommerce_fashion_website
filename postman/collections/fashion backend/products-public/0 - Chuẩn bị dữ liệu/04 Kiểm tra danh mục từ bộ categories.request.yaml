@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/categories"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const find = (l, id) => { for (const n of l) { if (n.id_category === id) return n; const f = find(n.children || [], id); if (f) return f; } return null; };
+      const tree = pm.response.json().data;
+      ['parentCat','catL2','catL3','leafCat'].forEach(k => pm.test(k + ' tồn tại (sai: chạy bộ categories trước)', () => pm.expect(find(tree, Number(pm.environment.get(k)))).to.be.an('object')));
+    language: text/javascript
+order: 4000

@@ -1,0 +1,36 @@
+$kind: http-request
+name: "13 Tạo pubF: Áo polo"
+url: "{{baseUrl}}/api/v1/seller/products"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: product_name
+      value: Áo polo Public {{ts}}
+    - type: text
+      key: id_category
+      value: "{{catL3}}"
+    - type: text
+      key: description
+      value: Sản phẩm test API công khai
+    - type: text
+      key: skus
+      value: '[{"sku_code": "PUB-{{ts}}-F-M", "size": "M", "color": "Đỏ", "price": 180000, "stock": 10}]'
+    - type: file
+      key: images
+      src:
+        - test.png
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('pubF', d.id_product);
+      d.skus.forEach(s => pm.environment.set('pubF_' + s.size, s.id_sku));
+    language: text/javascript
+order: 13000

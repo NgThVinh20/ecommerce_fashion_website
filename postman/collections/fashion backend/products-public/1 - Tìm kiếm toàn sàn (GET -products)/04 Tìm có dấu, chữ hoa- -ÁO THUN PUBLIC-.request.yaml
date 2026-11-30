@@ -1,0 +1,16 @@
+$kind: http-request
+name: '04 Tìm có dấu, chữ hoa: "ÁO THUN PUBLIC"'
+url: "{{baseUrl}}/api/v1/products?q=ÁO THUN PUBLIC {{ts}}"
+method: GET
+queryParams:
+  q: ÁO THUN PUBLIC {{ts}}
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.map(p => p.id_product); const v = k => Number(pm.environment.get(k));
+      pm.test('Chỉ có: pubA', () => pm.expect(ids.slice().sort()).to.eql(["pubA"].map(v).sort()));
+    language: text/javascript
+order: 4000

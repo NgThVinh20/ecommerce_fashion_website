@@ -1,0 +1,11 @@
+$kind: http-request
+name: 05 Trang shop vẫn chạy (route /:slug không bị ảnh hưởng)
+url: "{{baseUrl}}/api/v1/shops/{{shopSlug}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 5000

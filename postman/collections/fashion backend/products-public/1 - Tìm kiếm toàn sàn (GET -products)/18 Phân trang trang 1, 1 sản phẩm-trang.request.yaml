@@ -1,0 +1,19 @@
+$kind: http-request
+name: 18 Phân trang trang 1, 1 sản phẩm/trang
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}&page=1&limit=1"
+method: GET
+queryParams:
+  q: public {{ts}}
+  page: "1"
+  limit: "1"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const b = pm.response.json();
+      pm.test('1 sản phẩm, tổng 2, 2 trang', () => { pm.expect(b.data.length).to.eql(1); pm.expect(b.meta.total).to.eql(2); pm.expect(b.meta.total_pages).to.eql(2); });
+      pm.environment.set('page1Id', b.data[0].id_product);
+    language: text/javascript
+order: 18000

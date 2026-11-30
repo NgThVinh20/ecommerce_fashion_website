@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?sort=best_selling&limit=50"
+method: GET
+queryParams:
+  sort: best_selling
+  limit: "50"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const s = pm.response.json().data.map(p => p.sold_count);
+      pm.test('Không tăng dần', () => s.forEach((x, i) => i === 0 || pm.expect(x).to.be.at.most(s[i-1])));
+    language: text/javascript
+order: 16000

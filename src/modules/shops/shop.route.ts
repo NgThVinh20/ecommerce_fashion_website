@@ -2,14 +2,16 @@ import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middlewares/auth';
 import * as shopController from './shops.controller';
 import * as adminShopController from './admin-shops.controller';
+import { shopProductRoutes } from '../products/products.routes';
 
 export const shopRoutes = Router();
 shopRoutes.post('/', requireAuth, requireRole('CUSTOMER'), shopController.register);
-shopRoutes.get('/info', requireAuth, shopController.getInfo); 
+shopRoutes.get('/info', requireAuth, shopController.getInfo);
 shopRoutes.patch('/info', requireAuth, requireRole('CUSTOMER'), shopController.updateApplication);
+shopRoutes.use('/:slug/products', shopProductRoutes); // sản phẩm công khai của shop (đặt trước GET /:slug)
 shopRoutes.get('/:slug', shopController.getBySlug);
 
-// seller 
+// seller
 export const sellerShopRoutes = Router();
 sellerShopRoutes.get('/', shopController.getSellerShop);
 sellerShopRoutes.patch('/', shopController.updateSellerShop);

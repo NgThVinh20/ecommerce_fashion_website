@@ -233,3 +233,16 @@ Quy tắc chính:
 
 Cấm và gỡ cấm đều gửi email cho chủ shop.
 
+### Sản phẩm (công khai)
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /products?q=&category=&shop=&min_price=&max_price=&sort=&page=&limit= | Công khai | Tìm kiếm toàn sàn: tìm không dấu, lọc theo loại mặt hàng (gồm cả loại con), shop, khoảng giá; sắp xếp `newest` / `best_selling` / `price_asc` / `price_desc` |
+| GET | /products/:id | Công khai | Chi tiết sản phẩm: ảnh, thuộc tính, biến thể (kể cả biến thể ngừng bán, `is_active: false`), đường dẫn loại mặt hàng (`category.path`), thông tin shop |
+| GET | /shops/:slug/products?q=&category=&min_price=&max_price=&sort=&page=&limit= | Công khai | Tab "Tất cả sản phẩm" trên trang shop |
+| GET | /shops/:slug/products/featured | Công khai | Sản phẩm nổi bật của shop (tối đa 10, theo `featured_order`) |
+
+- Chỉ hiện sản phẩm `ACTIVE`, thuộc shop `ACTIVE` và còn ít nhất một biến thể đang bán. Sản phẩm ẩn, bị cấm, đã xóa hoặc của shop bị khóa trả 404 `PRODUCT_NOT_FOUND`.
+- Không trả các trường nội bộ: `status`, `ban_reason`, `search_name`, `sku_code`.
+- `page` mặc định 1, `limit` mặc định 20 (tối đa 50). `min_price` > `max_price` trả 400.
+

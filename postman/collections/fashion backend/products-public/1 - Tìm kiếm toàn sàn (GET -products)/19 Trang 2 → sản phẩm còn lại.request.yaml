@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products?q=public {{ts}}&page=2&limit=1"
+method: GET
+queryParams:
+  q: public {{ts}}
+  page: "2"
+  limit: "1"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const b = pm.response.json();
+      pm.test('Khác sản phẩm trang 1', () => { pm.expect(b.data.length).to.eql(1); pm.expect(b.data[0].id_product).to.not.eql(Number(pm.environment.get('page1Id'))); });
+    language: text/javascript
+order: 19000

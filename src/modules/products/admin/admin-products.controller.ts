@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { adminListProductsQuerySchema, banReasonSchema, productIdParamSchema } from './products.schema';
+import { adminListProductsQuerySchema, banReasonSchema, productIdParamSchema } from '../products.schema';
 import * as adminProductService from './admin-products.service';
 
 export async function list(req: Request, res: Response) {

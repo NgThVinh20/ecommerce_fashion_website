@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { productIdParamSchema } from './products.schema';
+import { productIdParamSchema } from '../products.schema';
 import { searchProductsQuerySchema, shopProductsQuerySchema, shopSlugParamSchema } from './public-products.schema';
 import * as publicProductService from './public-products.service';
 

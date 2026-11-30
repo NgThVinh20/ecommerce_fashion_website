@@ -1,10 +1,10 @@
 // Admin kiểm duyệt sản phẩm: xem danh sách, chi tiết, cấm và gỡ cấm.
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../../lib/prisma';
-import { toSearchText } from '../../lib/slug';
-import { sendNotice } from '../../lib/mailer';
-import { AppError } from '../../middlewares/errorHandler';
-import type { AdminListProductsQuery } from './products.schema';
+import { prisma } from '../../../lib/prisma';
+import { toSearchText } from '../../../lib/slug';
+import { sendNotice } from '../../../lib/mailer';
+import { AppError } from '../../../middlewares/errorHandler';
+import type { AdminListProductsQuery } from '../products.schema';
 
 const shopSelect = {
   select: { id_shop: true, shop_name: true, slug: true, user: { select: { fullname: true, email: true } } },

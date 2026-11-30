@@ -1,15 +1,15 @@
 import { Router } from 'express';
 import { MAX_IMAGES, uploadImages } from '../../middlewares/upload';
 import * as productController from './products.controller';
-import * as adminProductController from './admin-products.controller';
-import * as publicProductController from './public-products.controller';
+import * as adminProductController from './admin/admin-products.controller';
+import * as publicProductController from './public/public-products.controller';
 
-// công khai: /products (không cần đăng nhập)
+//  /products (không cần đăng nhập)
 export const publicProductRoutes = Router();
 publicProductRoutes.get('/', publicProductController.search);
 publicProductRoutes.get('/:id', publicProductController.getDetail);
 
-// công khai: /shops/:slug/products (gắn trong shop.route.ts, mergeParams để đọc được :slug)
+
 export const shopProductRoutes = Router({ mergeParams: true });
 shopProductRoutes.get('/', publicProductController.listByShop);
 shopProductRoutes.get('/featured', publicProductController.listFeaturedByShop);

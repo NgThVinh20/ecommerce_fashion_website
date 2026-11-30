@@ -1,9 +1,9 @@
 // Admin quản lý shop: danh sách, xem hồ sơ, duyệt, từ chối, khóa, mở khóa.
 import type { Prisma, ShopStatus } from '@prisma/client';
-import { prisma } from '../../lib/prisma';
-import { sendNotice } from '../../lib/mailer';
-import { AppError } from '../../middlewares/errorHandler';
-import type { ListShopsQuery } from './shops.schema';
+import { prisma } from '../../../lib/prisma';
+import { sendNotice } from '../../../lib/mailer';
+import { AppError } from '../../../middlewares/errorHandler';
+import type { ListShopsQuery } from './admin-shops.schema';
 
 const ownerSelect = { id_user: true, fullname: true, email: true, phone_number: true } as const;
 

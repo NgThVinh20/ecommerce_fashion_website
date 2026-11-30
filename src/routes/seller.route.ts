@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middlewares/auth';
 import { requireActiveShop } from '../middlewares/activeShop';
-import { sellerShopRoutes } from '../modules/shops/shop.route';
-import { sellerProductRoutes } from '../modules/products/products.routes';
+import { sellerShopRoutes } from '../modules/shops/seller/seller-shops.routes';
+import { sellerProductRoutes } from '../modules/products/shop/shop-products.routes';
+import { sellerShopCategoryRoutes } from '../modules/categories/shop/shop-categories.routes';
 
 export const sellerRoutes = Router();
 
@@ -10,3 +11,4 @@ sellerRoutes.use(requireAuth, requireRole('SELLER'), requireActiveShop);
 
 sellerRoutes.use('/shop', sellerShopRoutes);
 sellerRoutes.use('/products', sellerProductRoutes);
+sellerRoutes.use('/shop-categories', sellerShopCategoryRoutes);

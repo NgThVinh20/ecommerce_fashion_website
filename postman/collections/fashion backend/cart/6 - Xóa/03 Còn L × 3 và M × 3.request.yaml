@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('2 món, tổng 930000', () => { pm.expect(d.shops[0].items.length).to.eql(2); pm.expect(d.total).to.eql('930000'); });
+    language: text/javascript
+order: 3000

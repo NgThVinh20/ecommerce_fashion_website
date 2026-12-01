@@ -1,0 +1,34 @@
+$kind: http-request
+name: "06 Tạo sản phẩm P1: 4 biến thể M, L, XL, S (S hết hàng)"
+url: "{{baseUrl}}/api/v1/seller/products"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: product_name
+      value: Áo giỏ hàng {{ts}}
+    - type: text
+      key: id_category
+      value: "{{leafCat}}"
+    - type: text
+      key: skus
+      value: '[{"sku_code": "CT-{{ts}}-M", "size": "M", "color": "Đen", "price": 150000, "stock": 5}, {"sku_code": "CT-{{ts}}-L", "size": "L", "color": "Đen", "price": 160000, "stock": 10}, {"sku_code": "CT-{{ts}}-XL", "size": "XL", "color": "Đen", "price": 170000, "stock": 3}, {"sku_code": "CT-{{ts}}-S", "size": "S", "color": "Đen", "price": 140000, "stock": 0}]'
+    - type: file
+      key: images
+      src:
+        - test.png
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('cartP1', d.id_product);
+      const by = (s) => d.skus.find(k => k.size === s).id_sku;
+      pm.environment.set('skuM', by('M')); pm.environment.set('skuL', by('L')); pm.environment.set('skuXL', by('XL')); pm.environment.set('skuS', by('S'));
+    language: text/javascript
+order: 6000

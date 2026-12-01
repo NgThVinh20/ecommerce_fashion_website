@@ -1,0 +1,25 @@
+$kind: http-request
+name: 03 Thêm M lần nữa, không gửi quantity → cộng dồn, 200
+url: "{{baseUrl}}/api/v1/cart/items"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuM}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Cùng món, không tạo dòng mới', () => pm.expect(d.id_cart_item).to.eql(Number(pm.environment.get('itemM'))));
+      pm.test('Số lượng 3 (mặc định thêm 1)', () => pm.expect(d.quantity).to.eql(3));
+    language: text/javascript
+order: 3000

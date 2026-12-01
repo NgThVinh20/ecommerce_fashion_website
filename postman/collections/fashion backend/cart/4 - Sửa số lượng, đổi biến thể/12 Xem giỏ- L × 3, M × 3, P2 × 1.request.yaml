@@ -1,0 +1,17 @@
+$kind: http-request
+name: "12 Xem giỏ: L × 3, M × 3, P2 × 1"
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data; const items = d.shops[0].items;
+      pm.test('3 món, đúng thứ tự thêm gần nhất', () => pm.expect(items.map(i => i.id_cart_item)).to.eql(['itemL', 'itemM2', 'itemP2'].map(v => Number(pm.environment.get(v)))));
+      pm.test('Tổng 950000, số lượng 7', () => { pm.expect(d.total).to.eql('950000'); pm.expect(d.total_quantity).to.eql(7); });
+    language: text/javascript
+order: 12000

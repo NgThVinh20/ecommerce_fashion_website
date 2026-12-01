@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart/items"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuS}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 422', () => pm.response.to.have.status(422));
+      pm.test('Mã lỗi INSUFFICIENT_STOCK', () => pm.expect(pm.response.json().error.code).to.eql('INSUFFICIENT_STOCK'));
+      pm.test('Báo hết hàng', () => pm.expect(pm.response.json().error.message).to.eql('Biến thể này đã hết hàng'));
+    language: text/javascript
+order: 5000

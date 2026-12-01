@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart/items/{{itemM}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuP2}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 422', () => pm.response.to.have.status(422));
+      pm.test('Mã lỗi DIFFERENT_PRODUCT', () => pm.expect(pm.response.json().error.code).to.eql('DIFFERENT_PRODUCT'));
+    language: text/javascript
+order: 5000

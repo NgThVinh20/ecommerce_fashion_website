@@ -1,0 +1,23 @@
+$kind: http-request
+name: 02 Đổi số lượng M thành 6 (> tồn kho 5) → 422
+url: "{{baseUrl}}/api/v1/cart/items/{{itemM}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "quantity": 6
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 422', () => pm.response.to.have.status(422));
+      pm.test('Mã lỗi INSUFFICIENT_STOCK', () => pm.expect(pm.response.json().error.code).to.eql('INSUFFICIENT_STOCK'));
+    language: text/javascript
+order: 2000

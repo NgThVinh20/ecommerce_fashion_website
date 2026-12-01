@@ -5,12 +5,13 @@ import { publicProductRoutes } from '../modules/products/products.routes';
 import { adminRoutes } from './admin.routes';
 import { shopRoutes } from '../modules/shops/shops.routes';
 import { sellerRoutes } from './seller.route';
-
+import { cartRoutes } from '../modules/cart/cart.routes';
 export const apiRoutes = Router();
-
+apiRoutes.use('/admin', adminRoutes);
+apiRoutes.use('/seller', sellerRoutes);
 apiRoutes.use('/auth', authRoutes);
+
 apiRoutes.use('/categories', categoryRoutes);
 apiRoutes.use('/products', publicProductRoutes);
-apiRoutes.use('/admin', adminRoutes);
 apiRoutes.use('/shops', shopRoutes);
-apiRoutes.use('/seller', sellerRoutes);
+apiRoutes.use('/cart', cartRoutes);

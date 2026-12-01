@@ -106,7 +106,8 @@ src/
 │   ├── auth/        Đăng ký, đăng nhập, token, xác thực email
 │   ├── categories/  Danh mục sàn (gốc: xem cây công khai; admin/: thêm, sửa, xóa) và danh mục shop (shop/)
 │   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
-│   └── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
+│   ├── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
+│   └── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
 prisma/            schema.prisma, migrations, seed.ts
 postman/           Bộ request kiểm thử API
@@ -115,6 +116,7 @@ postman/           Bộ request kiểm thử API
 Các nhóm route:
 - `/admin/...`: kiểm tra đăng nhập và quyền ADMIN một lần cho cả nhóm.
 - `/seller/...`: kiểm tra đăng nhập, quyền SELLER và shop đang ACTIVE; `id_shop` lấy từ server, không nhận từ client.
+- `/cart/...`: kiểm tra đăng nhập và quyền CUSTOMER hoặc SELLER; `id_user` lấy từ token, không nhận từ client.
 
 ## Định dạng lỗi
 
@@ -268,3 +270,20 @@ Danh mục riêng của từng shop (ví dụ "Hàng mới về", "Sale"), dùng
 - Danh mục không thuộc shop mình, hoặc danh mục đang ẩn khi lọc công khai: 404 `SHOP_CATEGORY_NOT_FOUND`.
 - Gắn sản phẩm không thuộc shop hoặc đã xóa: 404 `PRODUCT_NOT_FOUND`. `reorder` thiếu hoặc thừa id: 400 `INVALID_ORDER`.
 
+### Giỏ hàng
+
+Mỗi món trong giỏ là một biến thể (SKU). Giỏ không lưu giá: mỗi lần xem đều lấy giá hiện tại của SKU (giá chỉ được chốt khi đặt hàng). Thêm vào giỏ không giữ hàng: tồn kho chỉ bị trừ khi đặt hàng.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /cart | CUSTOMER, SELLER | Xem giỏ, gom theo shop, kèm tạm tính từng shop, tổng số lượng và tổng tiền |
+| POST | /cart/items | CUSTOMER, SELLER | Thêm `{ id_sku, quantity? }` (mặc định 1); biến thể đã có trong giỏ thì cộng dồn. 201: món mới, 200: cộng dồn |
+| PATCH | /cart/items/:id | CUSTOMER, SELLER | Đổi số lượng `{ quantity }` và / hoặc đổi sang biến thể khác của cùng sản phẩm `{ id_sku }` |
+| DELETE | /cart/items/:id | CUSTOMER, SELLER | Xóa một món |
+| DELETE | /cart | CUSTOMER, SELLER | Xóa cả giỏ |
+
+- `quantity` từ 1 đến 99, sai: 400. Số lượng sau khi cộng dồn hoặc gộp quá 99: 422 `QUANTITY_LIMIT`. Giỏ tối đa 100 biến thể khác nhau: 422 `CART_LIMIT`.
+- SKU không tồn tại: 404 `SKU_NOT_FOUND`. SKU ngừng bán, sản phẩm không `ACTIVE` hoặc shop không `ACTIVE`: 422 `SKU_NOT_AVAILABLE`. Mua sản phẩm của shop mình: 422 `CANNOT_BUY_OWN_PRODUCT`. Vượt tồn kho: 422 `INSUFFICIENT_STOCK` (thông báo kèm số còn lại).
+- Đổi biến thể sang sản phẩm khác: 422 `DIFFERENT_PRODUCT`. Nếu biến thể mới đã có trong giỏ thì gộp số lượng vào món đó và xóa món hiện tại (`id_cart_item` trả về là của món đã có).
+- Món trong giỏ của người khác: 404 `CART_ITEM_NOT_FOUND`. ADMIN gọi /cart: 403.
+- Món đã có trong giỏ nhưng sau đó không mua được vẫn hiện, kèm `available: false` và `unavailable_reason` (`SHOP_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `SKU_INACTIVE`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`), và không tính vào tạm tính, tổng tiền.

@@ -37,6 +37,7 @@ model User {
   created_at    DateTime   @default(now())               // Thời điểm tạo
   updated_at    DateTime   @updatedAt                    // Tự cập nhật khi sửa
   shop          Shop?
+  cart          CartItem[]
   @@map("users") // Tên bảng thật trong PostgreSQL
 }
 
@@ -146,7 +147,8 @@ model Sku {
   created_at DateTime @default(now())
   updated_at DateTime @updatedAt
 
-  product Product @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
+  product    Product    @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
+  cart_items CartItem[]
 
   @@unique([id_product, size, color])
   @@map("skus")
@@ -180,4 +182,19 @@ model ProductShopCategory {
   @@id([id_product, id_shop_category])
   @@index([id_shop_category])
   @@map("product_shop_categories")
+}
+
+model CartItem {
+  id_cart_item Int      @id @default(autoincrement())
+  id_user      Int
+  id_sku       Int
+  quantity     Int                                     // CHECK > 0 
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  user User @relation(fields: [id_user], references: [id_user], onDelete: Cascade)
+  sku  Sku  @relation(fields: [id_sku], references: [id_sku], onDelete: Cascade)
+
+  @@unique([id_user, id_sku])   // thêm lại cùng biến thể thì cộng dồn, không tạo dòng mới
+  @@map("cart_items")
 }

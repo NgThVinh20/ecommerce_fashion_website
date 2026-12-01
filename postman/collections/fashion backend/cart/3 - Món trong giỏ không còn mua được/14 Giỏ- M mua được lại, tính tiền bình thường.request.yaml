@@ -1,0 +1,20 @@
+$kind: http-request
+name: "14 Giỏ: M mua được lại, tính tiền bình thường"
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const all = pm.response.json().data.shops.flatMap(g => g.items); const byId = (v) => all.find(i => i.id_cart_item === Number(pm.environment.get(v)));
+      const m = byId('itemM');
+      const d = pm.response.json().data;
+      pm.test('Món M mua được lại', () => { pm.expect(m.available).to.eql(true); pm.expect(m.unavailable_reason).to.eql(null); });
+      pm.test('Tổng tiền 470000, tổng số lượng 4', () => { pm.expect(d.total).to.eql('470000'); pm.expect(d.total_quantity).to.eql(4); });
+      pm.test('Tạm tính shop 470000', () => pm.expect(d.shops[0].subtotal).to.eql('470000'));
+    language: text/javascript
+order: 14000

@@ -1,0 +1,20 @@
+$kind: http-request
+name: "08 Giỏ: M hết hàng (OUT_OF_STOCK)"
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const all = pm.response.json().data.shops.flatMap(g => g.items); const byId = (v) => all.find(i => i.id_cart_item === Number(pm.environment.get(v)));
+      const m = byId('itemM');
+      const d = pm.response.json().data;
+      pm.test('Món M: available false, OUT_OF_STOCK', () => { pm.expect(m.available).to.eql(false); pm.expect(m.unavailable_reason).to.eql('OUT_OF_STOCK'); });
+      pm.test('Tổng tiền 20000, tổng số lượng 1', () => { pm.expect(d.total).to.eql('20000'); pm.expect(d.total_quantity).to.eql(1); });
+      pm.test('Tạm tính shop 20000', () => pm.expect(d.shops[0].subtotal).to.eql('20000'));
+    language: text/javascript
+order: 8000

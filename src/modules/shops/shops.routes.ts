@@ -8,5 +8,6 @@ import * as shopCategoryController from '../categories/shop/shop-categories.cont
 export const shopRoutes = Router();
 shopRoutes.use(shopApplicationRoutes);                                    
 shopRoutes.use('/:slug/products', shopProductRoutes);                     // sản phẩm công khai của shop
+
 shopRoutes.get('/:slug/categories', shopCategoryController.listPublic);   // tab danh mục của shop
 shopRoutes.get('/:slug', shopController.getBySlug);                       // trang shop công khai

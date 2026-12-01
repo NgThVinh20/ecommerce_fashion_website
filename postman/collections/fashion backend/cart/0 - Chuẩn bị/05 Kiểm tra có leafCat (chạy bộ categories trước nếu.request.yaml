@@ -1,0 +1,14 @@
+$kind: http-request
+name: 05 Kiểm tra có leafCat (chạy bộ categories trước nếu đỏ)
+url: "{{baseUrl}}/api/v1/categories"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const find = (l, id) => { for (const n of l) { if (n.id_category === id) return n; const f = find(n.children || [], id); if (f) return f; } return null; };
+      pm.test('leafCat tồn tại', () => pm.expect(find(pm.response.json().data, Number(pm.environment.get('leafCat')))).to.be.an('object'));
+    language: text/javascript
+order: 5000

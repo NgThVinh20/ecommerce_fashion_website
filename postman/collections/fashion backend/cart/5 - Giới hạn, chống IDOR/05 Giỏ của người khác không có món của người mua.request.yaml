@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const ids = pm.response.json().data.shops.flatMap(g => g.items.map(i => i.id_cart_item));
+      pm.test('Không thấy món của người mua', () => ['itemL', 'itemM2', 'itemP2'].forEach(v => pm.expect(ids).to.not.include(Number(pm.environment.get(v)))));
+    language: text/javascript
+order: 5000

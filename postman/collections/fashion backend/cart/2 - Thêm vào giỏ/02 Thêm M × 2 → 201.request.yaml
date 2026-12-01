@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart/items"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuM}},
+      "quantity": 2
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('itemM', d.id_cart_item);
+      pm.test('Số lượng 2', () => pm.expect(d.quantity).to.eql(2));
+      pm.test('Thành tiền 300000', () => pm.expect(d.line_total).to.eql('300000'));
+      pm.test('Mua được', () => { pm.expect(d.available).to.eql(true); pm.expect(d.unavailable_reason).to.eql(null); });
+    language: text/javascript
+order: 2000

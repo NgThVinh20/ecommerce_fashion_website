@@ -1,0 +1,22 @@
+$kind: http-request
+name: "09 Xem giỏ: gom theo shop, tạm tính, tổng tiền"
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('1 shop, đúng shop người bán', () => { pm.expect(d.shops.length).to.eql(1); pm.expect(d.shops[0].shop.id_shop).to.eql(Number(pm.environment.get('shopId'))); pm.expect(d.shops[0].shop.slug).to.eql(pm.environment.get('shopSlug')); });
+      const items = d.shops[0].items;
+      pm.test('2 món, món thêm sau (P2) lên trước', () => { pm.expect(items.length).to.eql(2); pm.expect(items[0].id_cart_item).to.eql(Number(pm.environment.get('itemP2'))); });
+      pm.test('Tạm tính shop 470000 (M × 3 + P2 × 1)', () => pm.expect(d.shops[0].subtotal).to.eql('470000'));
+      pm.test('Tổng tiền 470000, tổng số lượng 4', () => { pm.expect(d.total).to.eql('470000'); pm.expect(d.total_quantity).to.eql(4); });
+      pm.test('Không lộ trường nội bộ', () => { pm.expect(items[0].sku).to.not.have.property('sku_code'); pm.expect(items[0].sku).to.not.have.property('is_active'); pm.expect(items[0].product).to.not.have.property('status'); });
+      pm.test('Có ảnh bìa sản phẩm', () => pm.expect(items[0].product.image).to.include('res.cloudinary.com'));
+    language: text/javascript
+order: 9000

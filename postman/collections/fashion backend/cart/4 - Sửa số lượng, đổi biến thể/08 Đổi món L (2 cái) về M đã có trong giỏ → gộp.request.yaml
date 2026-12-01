@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart/items/{{itemM}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuM}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.test('Trả về món M đã có (id khác món cũ)', () => pm.expect(d.id_cart_item).to.eql(Number(pm.environment.get('itemM2'))));
+      pm.test('Gộp số lượng 1 + 2 = 3', () => pm.expect(d.quantity).to.eql(3));
+    language: text/javascript
+order: 8000

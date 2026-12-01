@@ -1,0 +1,25 @@
+$kind: http-request
+name: 04 Thêm M × 3 (3 + 3 > tồn kho 5) → 422
+url: "{{baseUrl}}/api/v1/cart/items"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{skuM}},
+      "quantity": 3
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{buyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 422', () => pm.response.to.have.status(422));
+      pm.test('Mã lỗi INSUFFICIENT_STOCK', () => pm.expect(pm.response.json().error.code).to.eql('INSUFFICIENT_STOCK'));
+      pm.test('Báo số còn lại và số trong giỏ', () => pm.expect(pm.response.json().error.message).to.include('Chỉ còn 5').and.include('giỏ đã có 3'));
+    language: text/javascript
+order: 4000

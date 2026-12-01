@@ -1,0 +1,32 @@
+$kind: http-request
+name: "07 Tạo sản phẩm P2: 1 biến thể, tồn kho 500"
+url: "{{baseUrl}}/api/v1/seller/products"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: product_name
+      value: Tất giỏ hàng {{ts}}
+    - type: text
+      key: id_category
+      value: "{{leafCat}}"
+    - type: text
+      key: skus
+      value: '[{"sku_code": "CT-{{ts}}-TAT", "size": "Free", "color": "Trắng", "price": 20000, "stock": 500}]'
+    - type: file
+      key: images
+      src:
+        - test.png
+auth:
+  type: bearer
+  credentials:
+    token: "{{myToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.environment.set('cartP2', d.id_product); pm.environment.set('skuP2', d.skus[0].id_sku);
+    language: text/javascript
+order: 7000

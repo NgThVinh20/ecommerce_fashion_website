@@ -88,6 +88,8 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 | `SMTP_HOST`, `SMTP_PORT` | Không (mặc định `smtp.gmail.com`, `465`) | Máy chủ gửi thư; mạng chặn cổng 465 thì dùng `587` |
 | `MAIL_FROM` | Không | Tên và địa chỉ người gửi, ví dụ `"Fashion Market <abc@gmail.com>"` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Có | Tài khoản Cloudinary lưu ảnh sản phẩm (trang Dashboard của Cloudinary) |
+| `ORDER_PAYMENT_TIMEOUT_MINUTES` | Không (mặc định `15`) | Thời hạn thanh toán đơn VNPAY (phút), quá hạn thì tự hủy. Khi kiểm thử có thể đặt `1` |
+| `SHIPPING_FEE` | Không (mặc định `30000`) | Phí ship cố định mỗi đơn con (đồng), dùng tới khi có mô-đun vận chuyển |
 
 ### Gửi email (OTP)
 
@@ -99,7 +101,8 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 ```
 src/
 ├── config/        Đọc và kiểm tra biến môi trường (env.ts)
-├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary
+├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary,
+│                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency)
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
 ├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
 │                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
@@ -107,7 +110,9 @@ src/
 │   ├── categories/  Danh mục sàn (gốc: xem cây công khai; admin/: thêm, sửa, xóa) và danh mục shop (shop/)
 │   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
 │   ├── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
-│   └── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
+│   ├── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
+│   └── orders/      Gốc: người mua đặt hàng, xem, hủy; shop/: người bán xác nhận, hủy; admin/: xem toàn sàn;
+│                    order-expiry.job.ts: tự hủy đơn VNPAY quá hạn thanh toán
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
 prisma/            schema.prisma, migrations, seed.ts
 postman/           Bộ request kiểm thử API
@@ -116,7 +121,7 @@ postman/           Bộ request kiểm thử API
 Các nhóm route:
 - `/admin/...`: kiểm tra đăng nhập và quyền ADMIN một lần cho cả nhóm.
 - `/seller/...`: kiểm tra đăng nhập, quyền SELLER và shop đang ACTIVE; `id_shop` lấy từ server, không nhận từ client.
-- `/cart/...`: kiểm tra đăng nhập và quyền CUSTOMER hoặc SELLER; `id_user` lấy từ token, không nhận từ client.
+- `/cart/...`, `/orders/...`: kiểm tra đăng nhập và quyền CUSTOMER hoặc SELLER; `id_user` lấy từ token, không nhận từ client.
 
 ## Định dạng lỗi
 
@@ -287,3 +292,40 @@ Mỗi món trong giỏ là một biến thể (SKU). Giỏ không lưu giá: m�
 - Đổi biến thể sang sản phẩm khác: 422 `DIFFERENT_PRODUCT`. Nếu biến thể mới đã có trong giỏ thì gộp số lượng vào món đó và xóa món hiện tại (`id_cart_item` trả về là của món đã có).
 - Món trong giỏ của người khác: 404 `CART_ITEM_NOT_FOUND`. ADMIN gọi /cart: 403.
 - Món đã có trong giỏ nhưng sau đó không mua được vẫn hiện, kèm `available: false` và `unavailable_reason` (`SHOP_UNAVAILABLE`, `PRODUCT_UNAVAILABLE`, `SKU_INACTIVE`, `OUT_OF_STOCK`, `INSUFFICIENT_STOCK`), và không tính vào tạm tính, tổng tiền.
+
+### Đặt hàng (người mua)
+
+Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗi shop 1 đơn con**. Giá, tên sản phẩm, hoa hồng (theo danh mục sàn) được chụp lại vào dòng hàng lúc đặt.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| POST | /orders/preview | CUSTOMER, SELLER | Xem trước `{ cart_item_ids }`: gom theo shop, phí ship, tổng tiền (không ghi gì) |
+| POST | /orders | CUSTOMER, SELLER | Đặt hàng `{ cart_item_ids, receiver_name, receiver_phone, shipping_address, note?, payment_method }`, bắt buộc header `Idempotency-Key` |
+| GET | /orders | CUSTOMER, SELLER | Đơn của tôi theo từng đơn con, lọc `status`, phân trang `page`, `limit` |
+| GET | /orders/:id | CUSTOMER, SELLER | Chi tiết đơn tổng (id đơn tổng) |
+| PATCH | /orders/sub-orders/:id/cancel | CUSTOMER, SELLER | Hủy đơn con `{ reason? }` |
+
+- `payment_method`: `COD` → đơn con `PENDING` (chờ xác nhận). `VNPAY` → `PENDING_PAYMENT`, quá `ORDER_PAYMENT_TIMEOUT_MINUTES` phút chưa thanh toán thì tự hủy (`cancelled_by: SYSTEM`) và hoàn tồn kho.
+- Đặt hàng chạy trong một transaction: kiểm tra lại từng món, xóa món khỏi giỏ, trừ tồn kho có điều kiện (`stock >= số lượng`, theo thứ tự `id_sku`), tạo đơn. Lỗi ở bất kỳ bước nào thì không có gì thay đổi.
+- `Idempotency-Key`: chuỗi 8–100 ký tự (chữ, số, `-`, `_`), mỗi lần bấm "Đặt hàng" một key mới. Gửi lại cùng key, cùng nội dung: trả lại đúng đơn đã tạo (201, header `Idempotent-Replayed: true`). Lần trước chưa xong: 409 `REQUEST_IN_PROGRESS`. Cùng key, nội dung khác: 422 `IDEMPOTENCY_KEY_REUSED`. Thiếu key: 400 `IDEMPOTENCY_KEY_REQUIRED`.
+- Món không có trong giỏ của mình: 404 `CART_ITEM_NOT_FOUND`. Hai yêu cầu cùng đặt một món trong giỏ: yêu cầu sau 409 `CART_CHANGED`. Không đủ hàng: 422 `INSUFFICIENT_STOCK`. Sản phẩm không còn bán: 422 `SKU_NOT_AVAILABLE`. Hàng của shop mình: 422 `CANNOT_BUY_OWN_PRODUCT`.
+- Hủy: đơn đang chờ thanh toán thì hủy cả đơn tổng; đơn chờ xác nhận thì hủy riêng đơn con đó; trạng thái khác 422 `ORDER_NOT_CANCELLABLE`. Đơn của người khác: 404 `ORDER_NOT_FOUND`.
+- Người mua không thấy hoa hồng và số tiền người bán nhận.
+
+### Đơn hàng (người bán)
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /seller/orders | SELLER | Đơn con của shop, lọc `status`, tìm `q` theo mã đơn, phân trang. Chờ xác nhận: cũ nhất trước |
+| GET | /seller/orders/:id | SELLER | Chi tiết đơn con: dòng hàng, người nhận, hoa hồng, tiền thực nhận |
+| PATCH | /seller/orders/:id/confirm | SELLER | Chờ xác nhận → đã xác nhận |
+| PATCH | /seller/orders/:id/cancel | SELLER | Hủy `{ reason }` (5–500 ký tự) khi chờ xác nhận hoặc đã xác nhận, hoàn tồn kho |
+
+- Người bán không thấy đơn đang chờ thanh toán. Đơn của shop khác: 404. Sai trạng thái: 422 `ORDER_NOT_CONFIRMABLE` / `ORDER_NOT_CANCELLABLE`. Người mua vừa hủy cùng lúc: 409 `ORDER_STATUS_CHANGED`.
+
+### Admin xem đơn hàng
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /admin/orders | ADMIN | Đơn con toàn sàn, lọc `status`, tìm `q` theo mã đơn hoặc email người mua, phân trang |
+| GET | /admin/orders/:id | ADMIN | Chi tiết đơn tổng: người mua, các đơn con, hoa hồng từng dòng |

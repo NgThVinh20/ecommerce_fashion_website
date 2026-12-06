@@ -36,7 +36,23 @@ export async function cancelSubOrders(tx: Prisma.TransactionClient, opts: Cancel
     throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
   }
   await restoreStock(tx, opts.ids);
+  // Đơn đã thanh toán: người mua hủy → chờ admin xét lý do; người bán / hệ thống hủy → tự duyệt hoàn tiền
+  await markRefundIfPaid(tx, opts.ids, opts.by === 'BUYER' ? 'REQUESTED' : 'APPROVED');
 }
+
+// Đơn con đã hủy thuộc đơn tổng đã thanh toán → cần hoàn tiền số tiền của đơn con đó
+export async function markRefundIfPaid(tx: Prisma.TransactionClient, subOrderIds: number[], status: 'REQUESTED' | 'APPROVED') {
+  await tx.subOrder.updateMany({
+    where: {
+      id_sub_order: { in: subOrderIds },
+      status: 'CANCELLED',
+      refund_status: 'NONE',
+      order: { payment_status: 'PAID' },
+    },
+    data: { refund_status: status },
+  });
+}
+
 // Cộng lại tồn kho cho các dòng hàng của những đơn con vừa hủy
 async function restoreStock(tx: Prisma.TransactionClient, subOrderIds: number[]) {
   const rows = await tx.subOrderItem.groupBy({
@@ -64,4 +80,4 @@ export const shopSelect = { id_shop: true, shop_name: true, slug: true } satisfi
 // Số tiền người mua trả cho một đơn con
 export function subOrderTotal(s: { items_total: Prisma.Decimal; shipping_fee: Prisma.Decimal; shop_discount: Prisma.Decimal }) {
   return s.items_total.add(s.shipping_fee).sub(s.shop_discount);
-}
+}

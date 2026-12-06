@@ -10,9 +10,10 @@ const withTotal = <T extends Parameters<typeof subOrderTotal>[0]>(s: T) => ({ ..
 
 // GET /admin/orders
 export async function list(query: ListAllOrdersQuery) {
-  const { status, q, page, limit } = query;
+  const { status, refund_status, q, page, limit } = query;
   const where: Prisma.SubOrderWhereInput = {
     ...(status && { status }),
+    ...(refund_status && { refund_status }),
     ...(q && {
       OR: [
         { sub_order_code: { contains: q, mode: 'insensitive' } },
@@ -30,7 +31,7 @@ export async function list(query: ListAllOrdersQuery) {
       select: {
         id_sub_order: true, sub_order_code: true, status: true,
         items_total: true, shipping_fee: true, shop_discount: true, commission_amount: true, seller_amount: true,
-        cancelled_by: true, created_at: true,
+        cancel_reason: true, cancelled_by: true, refund_status: true, created_at: true,
         shop: { select: shopSelect },
         order: { select: { id_order: true, order_code: true, payment_method: true, payment_status: true, user: { select: buyerSelect } } },
       },
@@ -51,8 +52,10 @@ export async function getDetail(id_order: number) {
         include: {
           shop: { select: shopSelect },
           items: { select: { ...itemSelect, commission_rate: true, commission_amount: true }, orderBy: { id_sub_order_item: 'asc' } },
+          refunds: { orderBy: { id_refund: 'desc' } }, // nhật ký các lần gọi API hoàn tiền
         },
       },
+      payments: { orderBy: { id_payment: 'asc' }, omit: { raw_ipn: true } },
     },
   });
   if (!order) throw new AppError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng');

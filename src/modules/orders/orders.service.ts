@@ -224,7 +224,7 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
 const buyerSubOrderSelect = {
   id_sub_order: true, sub_order_code: true, status: true,
   items_total: true, shipping_fee: true, shop_discount: true,
-  cancel_reason: true, cancelled_by: true,
+  cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
   shop: { select: shopSelect },
   items: { select: itemSelect, orderBy: { id_sub_order_item: 'asc' } },
@@ -276,16 +276,21 @@ export async function getMine(id_user: number, id_order: number) {
 /**
  * PATCH /orders/sub-orders/:id/cancel
  * - Đang chờ thanh toán (VNPAY): hủy cả đơn tổng, vì cả đơn chỉ có một lần thanh toán.
- * - Đang chờ xác nhận: hủy riêng đơn con đó (đơn đã thanh toán: hoàn tiền làm ở nhánh thanh toán).
+ * - Đang chờ xác nhận: hủy riêng đơn con đó. Đơn đã thanh toán: bắt buộc lý do, tạo yêu cầu hoàn tiền chờ admin duyệt.
  * - Người bán đã xác nhận trở đi: không tự hủy được (422).
  * Trả về chi tiết đơn tổng sau khi hủy.
  */
 export async function cancelByBuyer(id_user: number, id_sub_order: number, reason?: string) {
   const sub = await prisma.subOrder.findFirst({
     where: { id_sub_order, order: { id_user } },
-    select: { id_order: true, status: true },
+    select: { id_order: true, status: true, order: { select: { payment_status: true } } },
   });
   if (!sub) throw new AppError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng');
+
+  // Đơn đã thanh toán: hủy kèm yêu cầu hoàn tiền, admin xét lý do nên bắt buộc nhập
+  if (sub.status === 'PENDING' && sub.order.payment_status === 'PAID' && (reason ?? '').length < 5) {
+    throw new AppError(400, 'REFUND_REASON_REQUIRED', 'Đơn đã thanh toán: vui lòng nhập lý do hủy (tối thiểu 5 ký tự) để được xét hoàn tiền');
+  }
 
   if (sub.status === 'PENDING_PAYMENT') {
     await prisma.$transaction(async (tx) => {

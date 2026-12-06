@@ -3,6 +3,7 @@ import { requireAuth, requireRole } from '../middlewares/auth';
 import { adminCategoryRoutes } from '../modules/categories/admin/admin-categories.routes';
 import { adminShopRoutes } from '../modules/shops/admin/admin-shops.routes';
 import { adminProductRoutes } from '../modules/products/admin/admin-products.routes';
+import { adminOrderRoutes } from '../modules/orders/admin/admin-orders.routes';
 
 export const adminRoutes = Router();
 
@@ -12,3 +13,4 @@ adminRoutes.use(requireAuth, requireRole('ADMIN'));
 adminRoutes.use('/categories', adminCategoryRoutes);
 adminRoutes.use('/shops', adminShopRoutes);
 adminRoutes.use('/products', adminProductRoutes);
+adminRoutes.use('/orders', adminOrderRoutes);

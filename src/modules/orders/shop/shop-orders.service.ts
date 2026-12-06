@@ -5,12 +5,13 @@ import type { Prisma, Shop, SubOrderStatus } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { AppError } from '../../../middlewares/errorHandler';
 import { cancelSubOrders, itemSelect, subOrderTotal } from '../orders.common';
+import { processApprovedRefunds } from '../../payments/refunds.service';
 import type { ListShopOrdersQuery } from '../orders.schema';
 
 const sellerSubOrderSelect = {
   id_sub_order: true, sub_order_code: true, status: true,
   items_total: true, shipping_fee: true, shop_discount: true, commission_amount: true, seller_amount: true,
-  cancel_reason: true, cancelled_by: true,
+  cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
   // Thông tin giao hàng cần để đóng gói; không lộ email, id tài khoản người mua
   order: {
@@ -75,7 +76,7 @@ export async function confirm(shop: Shop, id_sub_order: number) {
 
 const SELLER_CANCELLABLE: SubOrderStatus[] = ['PENDING', 'CONFIRMED'];
 
-// PATCH /seller/orders/:id/cancel: hủy khi chưa giao cho đơn vị vận chuyển, bắt buộc lý do, hoàn tồn kho
+// PATCH /seller/orders/:id/cancel: hủy khi chưa giao cho đơn vị vận chuyển, bắt buộc lý do, hoàn tồn kho, hoàn tiền nếu đã trả
 export async function cancel(shop: Shop, id_sub_order: number, reason: string) {
   const current = await getDetail(shop, id_sub_order);
   if (!SELLER_CANCELLABLE.includes(current.status)) {
@@ -83,5 +84,7 @@ export async function cancel(shop: Shop, id_sub_order: number, reason: string) {
   }
   await prisma.$transaction((tx) =>
     cancelSubOrders(tx, { ids: [id_sub_order], from: SELLER_CANCELLABLE, by: 'SELLER', reason }));
+  // Đơn đã thanh toán: người bán hủy thì tự hoàn tiền cho người mua qua VNPay (không cần admin duyệt)
+  await processApprovedRefunds({ id_sub_order });
   return getDetail(shop, id_sub_order);
 }

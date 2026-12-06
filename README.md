@@ -90,6 +90,10 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Có | Tài khoản Cloudinary lưu ảnh sản phẩm (trang Dashboard của Cloudinary) |
 | `ORDER_PAYMENT_TIMEOUT_MINUTES` | Không (mặc định `15`) | Thời hạn thanh toán đơn VNPAY (phút), quá hạn thì tự hủy. Khi kiểm thử có thể đặt `1` |
 | `SHIPPING_FEE` | Không (mặc định `30000`) | Phí ship cố định mỗi đơn con (đồng), dùng tới khi có mô-đun vận chuyển |
+| `VNP_TMN_CODE`, `VNP_HASH_SECRET` | Khi dùng VNPay | Mã website và chuỗi bí mật ký dữ liệu, trong email đăng ký sandbox VNPay. Bỏ trống thì tạo link thanh toán báo 503 |
+| `VNP_URL` | Không (mặc định URL sandbox) | Trang thanh toán của VNPay |
+| `VNP_RETURN_URL` | Không (mặc định `http://localhost:3000/api/v1/payments/vnpay/return`) | Nơi VNPay chuyển trình duyệt người mua về sau khi thanh toán |
+| `VNP_API_URL` | Không (mặc định URL sandbox `merchant_webapi`) | API hoàn tiền của VNPay |
 
 ### Gửi email (OTP)
 
@@ -102,7 +106,7 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 src/
 ├── config/        Đọc và kiểm tra biến môi trường (env.ts)
 ├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary,
-│                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency)
+│                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency), VNPay: ký, kiểm chữ ký, hoàn tiền (vnpay)
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
 ├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
 │                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
@@ -111,8 +115,9 @@ src/
 │   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
 │   ├── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
 │   ├── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
-│   └── orders/      Gốc: người mua đặt hàng, xem, hủy; shop/: người bán xác nhận, hủy; admin/: xem toàn sàn;
+│   ├── orders/      Gốc: người mua đặt hàng, xem, hủy; shop/: người bán xác nhận, hủy; admin/: xem toàn sàn;
 │                    order-expiry.job.ts: tự hủy đơn VNPAY quá hạn thanh toán
+│   └── payments/    Thanh toán VNPay (tạo link, IPN, Return URL) và hoàn tiền (refunds.service.ts)
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
 prisma/            schema.prisma, migrations, seed.ts
 postman/           Bộ request kiểm thử API
@@ -329,3 +334,38 @@ Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗ
 |---|---|---|---|
 | GET | /admin/orders | ADMIN | Đơn con toàn sàn, lọc `status`, tìm `q` theo mã đơn hoặc email người mua, phân trang |
 | GET | /admin/orders/:id | ADMIN | Chi tiết đơn tổng: người mua, các đơn con, hoa hồng từng dòng |
+| PATCH | /admin/orders/sub-orders/:id/refund/approve | ADMIN | Duyệt yêu cầu hoàn tiền của người mua (`REQUESTED`) và gọi ngay API hoàn tiền VNPay |
+| PATCH | /admin/orders/sub-orders/:id/refund/reject | ADMIN | Từ chối yêu cầu hoàn tiền `{ reason }` (5–500 ký tự) |
+| PATCH | /admin/orders/sub-orders/:id/refund/retry | ADMIN | Gọi lại VNPay cho đơn hoàn tiền thất bại (`FAILED`) |
+
+- Lọc theo hoàn tiền: `GET /admin/orders?refund_status=REQUESTED` (chờ duyệt), `FAILED` (cần thử lại)... Chi tiết đơn có nhật ký các lần gọi API hoàn tiền (`refunds`) và các lần thanh toán (`payments`).
+
+### Thanh toán VNPay
+
+Mỗi lần người mua bấm "Thanh toán" tạo một bản ghi trong bảng `payments` (một đơn thử tối đa 10 lần). **Chỉ IPN** (máy chủ VNPay gọi, có chữ ký HMAC-SHA512) mới cập nhật đơn; Return URL đi qua trình duyệt nên chỉ dùng để hiển thị.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| POST | /orders/:id/payments/vnpay | CUSTOMER, SELLER | Tạo link thanh toán cho đơn VNPAY còn hạn, chưa trả. Trả `payment_url`, `txn_ref` (mã đơn + `P` + lần thử), `amount` (tính ở server) |
+| GET | /payments/vnpay/ipn | VNPay (không token) | VNPay báo kết quả. Trả `{ RspCode, Message }`: `97` sai chữ ký, `01` không có giao dịch, `04` sai số tiền, `02` đã xử lý rồi, `00` đã ghi nhận, `99` lỗi khác |
+| GET | /payments/vnpay/return | Trình duyệt (không token) | Kiểm chữ ký, trả kết quả để hiển thị. Sai chữ ký: 400 `INVALID_SIGNATURE` |
+
+- Tạo link: đơn COD → 422 `PAYMENT_METHOD_MISMATCH`; đã trả → 422 `ORDER_ALREADY_PAID`; hết hạn hoặc đã hủy → 422 `ORDER_PAYMENT_EXPIRED`; quá 10 lần → 422 `PAYMENT_ATTEMPTS_EXCEEDED`; chưa cấu hình VNPay → 503 `PAYMENT_NOT_CONFIGURED`. Hạn của link (`vnp_ExpireDate`) bằng hạn thanh toán của đơn.
+- IPN thành công (`vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`), trong một transaction: payment → `SUCCESS` (lưu nguyên dữ liệu IPN ở `raw_ipn`), đơn tổng `UNPAID` → `PAID`, đơn con `PENDING_PAYMENT` → `PENDING` (người bán bắt đầu thấy đơn). Thất bại: payment → `FAILED`, đơn vẫn chờ, còn hạn thì tạo link mới.
+- VNPay gọi IPN nhiều lần: lần sau trả `02`, không xử lý lại (cập nhật có điều kiện).
+- Thử IPN ở máy cá nhân: VNPay không gọi được vào `localhost`. Dùng bộ Postman (tự ký IPN bằng `VNP_HASH_SECRET` để ở biến secret của môi trường Postman) hoặc mở đường hầm (vd `cloudflared tunnel --url http://localhost:3000`) rồi khai URL IPN công khai trong trang quản trị sandbox VNPay.
+
+### Hoàn tiền (API refund của VNPay)
+
+Áp dụng cho đơn con **đã thanh toán** mà bị hủy. Số tiền hoàn = số người mua đã trả cho đơn con đó (`02` hoàn toàn phần nếu bằng cả giao dịch, `03` hoàn một phần).
+
+| Ai hủy | `refund_status` | Diễn biến |
+|---|---|---|
+| Người mua (đơn chờ xác nhận) | `REQUESTED` | Bắt buộc lý do (thiếu: 400 `REFUND_REASON_REQUIRED`). Admin xét lý do: duyệt → gọi VNPay; từ chối → `REJECTED`, ghi `refund_reject_reason` |
+| Người bán | `APPROVED` → gọi VNPay ngay | Không cần admin duyệt |
+| Hệ thống (tiền về sau khi đơn đã tự hủy) | `APPROVED` → gọi VNPay ngay | Không cần admin duyệt |
+
+- Gọi VNPay: `PROCESSING` → `REFUNDED` (VNPay trả `00`, chữ ký phản hồi đúng) hoặc `FAILED` (VNPay từ chối, sai chữ ký phản hồi, lỗi mạng); admin thử lại. Mỗi lần gọi ghi một dòng vào bảng `refunds` (mã yêu cầu, số tiền, mã phản hồi, người thực hiện).
+- Chuyển sang `PROCESSING` bằng cập nhật có điều kiện: nhiều admin bấm cùng lúc chỉ gọi VNPay một lần.
+- Mọi đơn con đều đã hủy và đã hoàn → `payment_status` của đơn tổng thành `REFUNDED`.
+- Lưu ý: VNPay **hạn chế chức năng hoàn tiền trên sandbox**; cần liên hệ VNPay mở quyền, nếu chưa mở thì yêu cầu hoàn tiền sẽ ở `FAILED` kèm mã lỗi VNPay trả về.

@@ -38,6 +38,7 @@ model User {
   updated_at    DateTime   @updatedAt                    // Tự cập nhật khi sửa
   shop          Shop?
   cart          CartItem[]
+  orders        Order[]
   @@map("users") // Tên bảng thật trong PostgreSQL
 }
 
@@ -73,6 +74,7 @@ model Shop {
   user User @relation(fields: [id_user], references: [id_user])
   products Product[]
   shop_categories ShopCategory[]
+  sub_orders SubOrder[]
 
   @@map("shops")
 }
@@ -125,6 +127,7 @@ model Product {
   category Category @relation(fields: [id_category], references: [id_category], onDelete: Restrict)
   skus     Sku[]
   shop_categories ProductShopCategory[]
+  order_items     SubOrderItem[]
 
   @@index([id_shop, status])
   @@index([id_category, status])
@@ -149,6 +152,7 @@ model Sku {
 
   product    Product    @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
   cart_items CartItem[]
+  order_items SubOrderItem[]
 
   @@unique([id_product, size, color])
   @@map("skus")
@@ -197,4 +201,112 @@ model CartItem {
 
   @@unique([id_user, id_sku])   // thêm lại cùng biến thể thì cộng dồn, không tạo dòng mới
   @@map("cart_items")
+}
+
+enum PaymentMethod {
+  COD    // thanh toán khi nhận hàng
+  VNPAY  // thanh toán trực tuyến
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+// Trạng thái đơn con (mỗi shop một đơn)
+enum SubOrderStatus {
+  PENDING_PAYMENT // VNPAY: chờ thanh toán
+  PENDING         // chờ người bán xác nhận
+  CONFIRMED       // đã xác nhận
+  SHIPPING        // đang giao
+  DELIVERED       // giao thành công
+  COMPLETED       // hoàn tất
+  CANCELLED       // đã hủy
+}
+
+enum CancelledBy {
+  BUYER
+  SELLER
+  SYSTEM // tự hủy khi quá hạn thanh toán
+  ADMIN
+}
+model Order {
+  id_order           Int           @id @default(autoincrement())
+  order_code         String        @unique @db.VarChar(20)  // mã hiển thị, vd DH261203A7K2QX
+  id_user            Int                                     // người mua
+  receiver_name      String        @db.VarChar(100)
+  receiver_phone     String        @db.VarChar(15)
+  shipping_address   String        @db.VarChar(500)
+  note               String?       @db.VarChar(500)
+  payment_method     PaymentMethod
+  payment_status     PaymentStatus @default(UNPAID)
+  payment_expires_at DateTime?                               // VNPAY: hạn thanh toán
+  paid_at            DateTime?
+  items_total        Decimal       @db.Decimal(15, 0)
+  shipping_fee_total Decimal       @db.Decimal(15, 0)
+  discount_total     Decimal       @default(0) @db.Decimal(15, 0)
+  grand_total        Decimal       @db.Decimal(15, 0)        // số tiền người mua trả
+  created_at         DateTime      @default(now())
+  updated_at         DateTime      @updatedAt
+
+  user       User       @relation(fields: [id_user], references: [id_user], onDelete: Restrict)
+  sub_orders SubOrder[]
+
+  @@index([id_user, created_at])                 // "Đơn mua của tôi", mới nhất trước
+  @@index([payment_status, payment_expires_at])  // tìm đơn quá hạn thanh toán
+  @@map("orders")
+}
+model SubOrder {
+  id_sub_order      Int            @id @default(autoincrement())
+  sub_order_code    String         @unique @db.VarChar(24)  // mã đơn tổng + "-1", "-2"
+  id_order          Int
+  id_shop           Int
+  status            SubOrderStatus
+  items_total       Decimal        @db.Decimal(15, 0)
+  shipping_fee      Decimal        @db.Decimal(15, 0)
+  shop_discount     Decimal        @default(0) @db.Decimal(15, 0)
+  commission_amount Decimal        @db.Decimal(15, 0)       // hoa hồng sàn
+  seller_amount     Decimal        @db.Decimal(15, 0)       // người bán thực nhận
+  cancel_reason     String?        @db.VarChar(500)
+  cancelled_by      CancelledBy?
+  confirmed_at      DateTime?
+  shipped_at        DateTime?
+  delivered_at      DateTime?
+  completed_at      DateTime?
+  cancelled_at      DateTime?
+  created_at        DateTime       @default(now())
+  updated_at        DateTime       @updatedAt
+
+  order Order          @relation(fields: [id_order], references: [id_order], onDelete: Restrict)
+  shop  Shop           @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  items SubOrderItem[]
+
+  @@index([id_order])
+  @@index([id_shop, status, created_at])  // người bán lọc đơn theo trạng thái
+  @@map("sub_orders")
+}
+model SubOrderItem {
+  id_sub_order_item Int      @id @default(autoincrement())
+  id_sub_order      Int
+  id_sku            Int
+  id_product        Int
+  product_name      String   @db.VarChar(200)
+  sku_code          String   @db.VarChar(50)
+  size              String   @db.VarChar(20)
+  color             String   @db.VarChar(50)
+  image_url         String?  @db.VarChar(500)
+  unit_price        Decimal  @db.Decimal(15, 0)
+  quantity          Int
+  line_total        Decimal  @db.Decimal(15, 0)
+  commission_rate   Decimal  @db.Decimal(5, 2)   // % hoa hồng lúc đặt
+  commission_amount Decimal  @db.Decimal(15, 0)
+  created_at        DateTime @default(now())
+
+  sub_order SubOrder @relation(fields: [id_sub_order], references: [id_sub_order], onDelete: Restrict)
+  sku       Sku      @relation(fields: [id_sku], references: [id_sku], onDelete: Restrict)
+  product   Product  @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
+
+  @@index([id_sub_order])
+  @@map("sub_order_items")
 }

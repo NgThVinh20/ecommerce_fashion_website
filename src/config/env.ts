@@ -25,6 +25,9 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().min(1, 'Thiếu CLOUDINARY_CLOUD_NAME'),
   CLOUDINARY_API_KEY: z.string().min(1, 'Thiếu CLOUDINARY_API_KEY'),
   CLOUDINARY_API_SECRET: z.string().min(1, 'Thiếu CLOUDINARY_API_SECRET'),
+  // Đặt hàng: thời hạn thanh toán đơn VNPAY (phút) và phí ship cố định mỗi đơn con (đồng)
+  ORDER_PAYMENT_TIMEOUT_MINUTES: z.coerce.number().positive().default(15),
+  SHIPPING_FEE: z.coerce.number().int().min(0).default(30000),
 });
 
 const parsed = envSchema.safeParse(process.env);

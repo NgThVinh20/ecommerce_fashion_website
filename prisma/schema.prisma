@@ -225,6 +225,7 @@ enum SubOrderStatus {
   DELIVERED       // giao thành công
   COMPLETED       // hoàn tất
   CANCELLED       // đã hủy
+  RETURNED        // giao thất bại, hàng đã hoàn về shop
 }
 
 enum CancelledBy {
@@ -283,6 +284,9 @@ model SubOrder {
   delivered_at      DateTime?
   completed_at      DateTime?
   cancelled_at      DateTime?
+  tracking_code     String?        @unique @db.VarChar(20)  // mã vận đơn, sinh khi người bán giao cho đơn vị vận chuyển
+  returned_at       DateTime?                                // giao thất bại: lúc đơn vị vận chuyển báo
+  return_reason     String?        @db.VarChar(500)          // giao thất bại: lý do đơn vị vận chuyển báo
   refund_status        RefundStatus @default(NONE)  // hoàn tiền khi đơn con đã thanh toán bị hủy
   refund_reject_reason String?      @db.VarChar(500) // admin từ chối hoàn tiền: lý do
   refunded_at          DateTime?
@@ -296,6 +300,7 @@ model SubOrder {
   shop_voucher Voucher? @relation(fields: [id_shop_voucher], references: [id_voucher], onDelete: Restrict)
 
   @@index([id_order])
+  @@index([status, delivered_at])          // tìm đơn đã giao quá hạn chờ để tự hoàn tất
   @@index([id_shop, status, created_at])  // người bán lọc đơn theo trạng thái
   @@map("sub_orders")
 }

@@ -2,7 +2,9 @@ import { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middlewares/errorHandler';
-import { cancelSubOrders, generateOrderCode, itemSelect, shopSelect, subOrderTotal, voucherSelect } from './orders.common';
+import {
+  cancelSubOrders, completeSubOrder, generateOrderCode, itemSelect, shopSelect, subOrderTotal, voucherSelect,
+} from './orders.common';
 import { scheduleOrderExpiry } from './order-expiry.job';
 import { applyVouchers, claimVouchers, loadVouchers, recordUsages } from '../vouchers/vouchers.common';
 import type { CreateOrderInput, ListMyOrdersQuery } from './orders.schema';
@@ -251,6 +253,7 @@ const buyerSubOrderSelect = {
   shop_voucher: { select: voucherSelect },
   cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
+  tracking_code: true, returned_at: true, return_reason: true,
   shop: { select: shopSelect },
   items: { select: itemSelect, orderBy: { id_sub_order_item: 'asc' } },
 } satisfies Prisma.SubOrderSelect;
@@ -335,5 +338,21 @@ export async function cancelByBuyer(id_user: number, id_sub_order: number, reaso
     throw new AppError(422, 'ORDER_NOT_CANCELLABLE', 'Chỉ hủy được đơn đang chờ thanh toán hoặc chờ xác nhận');
   }
 
+  return getMine(id_user, sub.id_order);
+}
+
+// PATCH /orders/sub-orders/:id/complete: người mua xác nhận "Đã nhận hàng" (DELIVERED → COMPLETED)
+export async function completeByBuyer(id_user: number, id_sub_order: number) {
+  const sub = await prisma.subOrder.findFirst({
+    where: { id_sub_order, order: { id_user } },
+    select: { id_order: true, status: true },
+  });
+  if (!sub) throw new AppError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng');
+  if (sub.status !== 'DELIVERED') {
+    throw new AppError(422, 'ORDER_NOT_COMPLETABLE', 'Chỉ xác nhận đã nhận hàng với đơn đã giao thành công');
+  }
+  // Có điều kiện: hệ thống vừa tự hoàn tất cùng lúc thì báo đơn đã đổi trạng thái
+  const done = await prisma.$transaction((tx) => completeSubOrder(tx, id_sub_order, { order: { id_user } }));
+  if (!done) throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
   return getMine(id_user, sub.id_order);
 }

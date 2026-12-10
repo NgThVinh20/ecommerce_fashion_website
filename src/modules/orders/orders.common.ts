@@ -37,11 +37,45 @@ export async function cancelSubOrders(tx: Prisma.TransactionClient, opts: Cancel
   if (count !== opts.ids.length) {
     throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
   }
-  await restoreStock(tx, opts.ids);
   // Đơn đã thanh toán: người mua hủy → chờ admin xét lý do; người bán / hệ thống hủy → tự duyệt hoàn tiền
-  await markRefundIfPaid(tx, opts.ids, opts.by === 'BUYER' ? 'REQUESTED' : 'APPROVED');
-  // Trả lại lượt voucher (voucher sàn: chỉ khi mọi đơn con của đơn tổng đều đã hủy)
-  await releaseVouchers(tx, opts.ids);
+  await releaseSubOrders(tx, opts.ids, opts.by === 'BUYER' ? 'REQUESTED' : 'APPROVED');
+}
+
+/**
+ * Giao thất bại: đơn vị vận chuyển báo không giao được, hàng hoàn về shop. SHIPPING → RETURNED.
+ * Hoàn kho, trả lượt voucher, đơn đã thanh toán online thì tự duyệt hoàn tiền (người mua không có lỗi).
+ * Trả về false nếu đơn không còn ở SHIPPING (đơn vị vận chuyển báo trùng, hoặc đã báo giao thành công).
+ */
+export async function returnSubOrder(tx: Prisma.TransactionClient, id_sub_order: number, reason: string) {
+  await lockParentOrders(tx, [id_sub_order]);
+  const { count } = await tx.subOrder.updateMany({
+    where: { id_sub_order, status: 'SHIPPING' },
+    data: { status: 'RETURNED', return_reason: reason, returned_at: new Date() },
+  });
+  if (count === 0) return false;
+  await releaseSubOrders(tx, [id_sub_order], 'APPROVED');
+  return true;
+}
+
+// Đơn con kết thúc mà không giao được (hủy, giao thất bại): hoàn kho, đánh dấu hoàn tiền nếu đã thanh toán, trả lượt voucher
+async function releaseSubOrders(tx: Prisma.TransactionClient, ids: number[], refundStatus: 'REQUESTED' | 'APPROVED') {
+  await restoreStock(tx, ids);
+  await markRefundIfPaid(tx, ids, refundStatus);
+  // Trả lại lượt voucher (voucher sàn: chỉ khi mọi đơn con của đơn tổng đều đã hủy hoặc hoàn hàng)
+  await releaseVouchers(tx, ids);
+}
+
+/**
+ * Hoàn tất đơn con đã giao: DELIVERED → COMPLETED (người mua bấm "Đã nhận hàng", hoặc hết thời gian chờ).
+ * `extra`: điều kiện thêm (đơn của người mua này; đã giao trước mốc thời gian). Trả về false nếu không cập nhật được.
+ * Nhánh dòng tiền sẽ chuyển tiền tạm giữ sang khả dụng tại đây, trong cùng transaction.
+ */
+export async function completeSubOrder(tx: Prisma.TransactionClient, id_sub_order: number, extra: Prisma.SubOrderWhereInput = {}) {
+  const { count } = await tx.subOrder.updateMany({
+    where: { ...extra, id_sub_order, status: 'DELIVERED' },
+    data: { status: 'COMPLETED', completed_at: new Date() },
+  });
+  return count > 0;
 }
 
 // Khóa dòng đơn tổng trước khi hủy (cùng thứ tự với IPN: đơn tổng → đơn con). Hai lần hủy hai đơn con của cùng
@@ -58,12 +92,15 @@ async function lockParentOrders(tx: Prisma.TransactionClient, subOrderIds: numbe
   }
 }
 
-// Đơn con đã hủy thuộc đơn tổng đã thanh toán → cần hoàn tiền số tiền của đơn con đó
+// Đơn con đã kết thúc mà không giao được
+export const ENDED_STATUSES: SubOrderStatus[] = ['CANCELLED', 'RETURNED'];
+
+// Đơn con đã hủy / hoàn hàng thuộc đơn tổng đã thanh toán → cần hoàn tiền số tiền của đơn con đó
 export async function markRefundIfPaid(tx: Prisma.TransactionClient, subOrderIds: number[], status: 'REQUESTED' | 'APPROVED') {
   await tx.subOrder.updateMany({
     where: {
       id_sub_order: { in: subOrderIds },
-      status: 'CANCELLED',
+      status: { in: ENDED_STATUSES },
       refund_status: 'NONE',
       order: { payment_status: 'PAID' },
     },
@@ -71,7 +108,7 @@ export async function markRefundIfPaid(tx: Prisma.TransactionClient, subOrderIds
   });
 }
 
-// Cộng lại tồn kho cho các dòng hàng của những đơn con vừa hủy
+// Cộng lại tồn kho cho các dòng hàng của những đơn con vừa hủy / hoàn hàng
 async function restoreStock(tx: Prisma.TransactionClient, subOrderIds: number[]) {
   const rows = await tx.subOrderItem.groupBy({
     by: ['id_sku'],

@@ -20,6 +20,11 @@ export async function confirm(req: Request, res: Response) {
   res.json({ data: await shopOrderService.confirm(req.shop!, id) });
 }
 
+export async function ship(req: Request, res: Response) {
+  const { id } = orderIdParamSchema.parse(req.params);
+  res.json({ data: await shopOrderService.ship(req.shop!, id) });
+}
+
 export async function cancel(req: Request, res: Response) {
   const { id } = orderIdParamSchema.parse(req.params);
   const { reason } = cancelReasonSchema.parse(req.body ?? {});

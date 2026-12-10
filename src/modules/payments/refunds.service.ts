@@ -1,18 +1,18 @@
-// Hoàn tiền qua API VNPay cho đơn con đã thanh toán mà bị hủy.
+// Hoàn tiền qua API VNPay cho đơn con đã thanh toán mà bị hủy hoặc giao thất bại.
 // - Người mua hủy → REQUESTED: admin xét lý do, duyệt thì gọi VNPay, từ chối thì không hoàn.
-// - Người bán hủy, hoặc tiền về sau khi đơn đã tự hủy → APPROVED: gọi VNPay ngay, không cần duyệt.
+// - Người bán hủy, giao thất bại, hoặc tiền về sau khi đơn đã tự hủy → APPROVED: gọi VNPay ngay, không cần duyệt.
 // - VNPay từ chối / lỗi mạng → FAILED: admin thử lại.
 import { randomInt } from 'node:crypto';
 import { prisma } from '../../lib/prisma';
 import { requestRefund } from '../../lib/vnpay';
 import { AppError } from '../../middlewares/errorHandler';
-import { subOrderTotal } from '../orders/orders.common';
+import { ENDED_STATUSES, subOrderTotal } from '../orders/orders.common';
 
 /**
  * Gọi API hoàn tiền cho một đơn con đang APPROVED (vừa duyệt) hoặc FAILED (thử lại).
  * 1. Chuyển sang PROCESSING có điều kiện: hai admin bấm cùng lúc thì chỉ một lần gọi VNPay.
  * 2. Ghi một dòng vào bảng refunds rồi gọi VNPay (ngoài transaction, vì là gọi mạng có thể chậm).
- * 3. Ghi kết quả: REFUNDED hoặc FAILED. Mọi đơn con đều đã hủy và đã hoàn → đơn tổng REFUNDED.
+ * 3. Ghi kết quả: REFUNDED hoặc FAILED. Mọi đơn con đều đã hủy / hoàn hàng và đã hoàn tiền → đơn tổng REFUNDED.
  */
 export async function processRefund(id_sub_order: number, createdBy: string) {
   const { count } = await prisma.subOrder.updateMany({
@@ -83,7 +83,7 @@ export async function processRefund(id_sub_order: number, createdBy: string) {
     });
     if (result.ok) {
       const notRefunded = await tx.subOrder.count({
-        where: { id_order: sub.id_order, NOT: { status: 'CANCELLED', refund_status: 'REFUNDED' } },
+        where: { id_order: sub.id_order, NOT: { status: { in: ENDED_STATUSES }, refund_status: 'REFUNDED' } },
       });
       if (notRefunded === 0) {
         await tx.order.updateMany({ where: { id_order: sub.id_order, payment_status: 'PAID' }, data: { payment_status: 'REFUNDED' } });
@@ -94,7 +94,7 @@ export async function processRefund(id_sub_order: number, createdBy: string) {
   return { id_order: sub.id_order, refunded: result.ok, response_code: result.responseCode, message: result.message };
 }
 
-// Hoàn tiền tự động (người bán hủy, tiền về sau khi đơn đã hủy). Lỗi chỉ ghi log: đơn ở FAILED, admin thử lại.
+// Hoàn tiền tự động (người bán hủy, giao thất bại, tiền về sau khi đơn đã hủy). Lỗi chỉ ghi log: đơn ở FAILED, admin thử lại.
 export async function processApprovedRefunds(where: { id_order?: number; id_sub_order?: number }) {
   const subs = await prisma.subOrder.findMany({ where: { ...where, refund_status: 'APPROVED' }, select: { id_sub_order: true } });
   for (const { id_sub_order } of subs) {

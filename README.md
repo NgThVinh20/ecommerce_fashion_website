@@ -94,6 +94,8 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 | `VNP_URL` | Không (mặc định URL sandbox) | Trang thanh toán của VNPay |
 | `VNP_RETURN_URL` | Không (mặc định `http://localhost:3000/api/v1/payments/vnpay/return`) | Nơi VNPay chuyển trình duyệt người mua về sau khi thanh toán |
 | `VNP_API_URL` | Không (mặc định URL sandbox `merchant_webapi`) | API hoàn tiền của VNPay |
+| `SHIPPING_WEBHOOK_SECRET` | Khi dùng giao hàng | Chuỗi bí mật (tối thiểu 16 ký tự, tự đặt) để kiểm chữ ký webhook của đơn vị vận chuyển. Bỏ trống thì webhook báo 503 |
+| `AUTO_COMPLETE_DAYS` | Không (mặc định `3`) | Số ngày sau khi giao thành công thì tự hoàn tất đơn nếu người mua không bấm "Đã nhận hàng". Khi kiểm thử có thể đặt số nhỏ, vd `0.001` (khoảng 1,5 phút) |
 
 ### Gửi email (OTP)
 
@@ -106,7 +108,8 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 src/
 ├── config/        Đọc và kiểm tra biến môi trường (env.ts)
 ├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary,
-│                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency), VNPay: ký, kiểm chữ ký, hoàn tiền (vnpay)
+│                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency), VNPay: ký, kiểm chữ ký, hoàn tiền (vnpay),
+│                  đơn vị vận chuyển giả lập: mã vận đơn, ký webhook (shipping)
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
 ├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
 │                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
@@ -115,9 +118,11 @@ src/
 │   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
 │   ├── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
 │   ├── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
-│   ├── orders/      Gốc: người mua đặt hàng, xem, hủy; shop/: người bán xác nhận, hủy; admin/: xem toàn sàn;
-│                    order-expiry.job.ts: tự hủy đơn VNPAY quá hạn thanh toán
+│   ├── orders/      Gốc: người mua đặt hàng, xem, hủy, xác nhận đã nhận; shop/: người bán xác nhận, giao, hủy;
+│                    admin/: xem toàn sàn; order-expiry.job.ts: tự hủy đơn VNPAY quá hạn thanh toán;
+│                    order-complete.job.ts: tự hoàn tất đơn đã giao quá thời gian chờ
 │   ├── payments/    Thanh toán VNPay (tạo link, IPN, Return URL) và hoàn tiền (refunds.service.ts)
+│   ├── shipping/    Webhook của đơn vị vận chuyển (giả lập): giao thành công, giao thất bại
 │   └── vouchers/    Gốc: voucher shop (/seller/vouchers), voucher sàn (/admin/vouchers), xem công khai;
 │                    vouchers.common.ts: tính tiền giảm, dùng / trả lượt khi đặt và hủy đơn
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
@@ -311,6 +316,7 @@ Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗ
 | GET | /orders | CUSTOMER, SELLER | Đơn của tôi theo từng đơn con, lọc `status`, phân trang `page`, `limit` |
 | GET | /orders/:id | CUSTOMER, SELLER | Chi tiết đơn tổng (id đơn tổng) |
 | PATCH | /orders/sub-orders/:id/cancel | CUSTOMER, SELLER | Hủy đơn con `{ reason? }` |
+| PATCH | /orders/sub-orders/:id/complete | CUSTOMER, SELLER | "Đã nhận hàng": đơn đã giao → hoàn tất (sai trạng thái: 422 `ORDER_NOT_COMPLETABLE`) |
 
 - `payment_method`: `COD` → đơn con `PENDING` (chờ xác nhận). `VNPAY` → `PENDING_PAYMENT`, quá `ORDER_PAYMENT_TIMEOUT_MINUTES` phút chưa thanh toán thì tự hủy (`cancelled_by: SYSTEM`) và hoàn tồn kho.
 - Đặt hàng chạy trong một transaction: kiểm tra lại từng món, xóa món khỏi giỏ, trừ tồn kho có điều kiện (`stock >= số lượng`, theo thứ tự `id_sku`), giữ lượt voucher có điều kiện, tạo đơn, ghi người đã dùng voucher. Lỗi ở bất kỳ bước nào thì không có gì thay đổi.
@@ -327,6 +333,7 @@ Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗ
 | GET | /seller/orders | SELLER | Đơn con của shop, lọc `status`, tìm `q` theo mã đơn, phân trang. Chờ xác nhận: cũ nhất trước |
 | GET | /seller/orders/:id | SELLER | Chi tiết đơn con: dòng hàng, người nhận, hoa hồng, tiền thực nhận |
 | PATCH | /seller/orders/:id/confirm | SELLER | Chờ xác nhận → đã xác nhận |
+| PATCH | /seller/orders/:id/ship | SELLER | Đã xác nhận → đang giao: giao cho đơn vị vận chuyển, sinh mã vận đơn `tracking_code` (sai trạng thái: 422 `ORDER_NOT_SHIPPABLE`) |
 | PATCH | /seller/orders/:id/cancel | SELLER | Hủy `{ reason }` (5–500 ký tự) khi chờ xác nhận hoặc đã xác nhận, hoàn tồn kho |
 
 - Người bán không thấy đơn đang chờ thanh toán. Đơn của shop khác: 404. Sai trạng thái: 422 `ORDER_NOT_CONFIRMABLE` / `ORDER_NOT_CANCELLABLE`. Người mua vừa hủy cùng lúc: 409 `ORDER_STATUS_CHANGED`.
@@ -360,17 +367,18 @@ Mỗi lần người mua bấm "Thanh toán" tạo một bản ghi trong bảng 
 
 ### Hoàn tiền (API refund của VNPay)
 
-Áp dụng cho đơn con **đã thanh toán** mà bị hủy. Số tiền hoàn = số người mua đã trả cho đơn con đó (`02` hoàn toàn phần nếu bằng cả giao dịch, `03` hoàn một phần).
+Áp dụng cho đơn con **đã thanh toán** mà bị hủy hoặc giao thất bại. Số tiền hoàn = số người mua đã trả cho đơn con đó (`02` hoàn toàn phần nếu bằng cả giao dịch, `03` hoàn một phần).
 
 | Ai hủy | `refund_status` | Diễn biến |
 |---|---|---|
 | Người mua (đơn chờ xác nhận) | `REQUESTED` | Bắt buộc lý do (thiếu: 400 `REFUND_REASON_REQUIRED`). Admin xét lý do: duyệt → gọi VNPay; từ chối → `REJECTED`, ghi `refund_reject_reason` |
 | Người bán | `APPROVED` → gọi VNPay ngay | Không cần admin duyệt |
 | Hệ thống (tiền về sau khi đơn đã tự hủy) | `APPROVED` → gọi VNPay ngay | Không cần admin duyệt |
+| Giao thất bại (đơn vị vận chuyển báo) | `APPROVED` → gọi VNPay ngay | Hoàn cả tiền hàng và phí ship, không cần admin duyệt |
 
 - Gọi VNPay: `PROCESSING` → `REFUNDED` (VNPay trả `00`, chữ ký phản hồi đúng) hoặc `FAILED` (VNPay từ chối, sai chữ ký phản hồi, lỗi mạng); admin thử lại. Mỗi lần gọi ghi một dòng vào bảng `refunds` (mã yêu cầu, số tiền, mã phản hồi, người thực hiện).
 - Chuyển sang `PROCESSING` bằng cập nhật có điều kiện: nhiều admin bấm cùng lúc chỉ gọi VNPay một lần.
-- Mọi đơn con đều đã hủy và đã hoàn → `payment_status` của đơn tổng thành `REFUNDED`.
+- Mọi đơn con đều đã hủy / giao thất bại và đã hoàn → `payment_status` của đơn tổng thành `REFUNDED`.
 - Lưu ý: VNPay **hạn chế chức năng hoàn tiền trên sandbox**; cần liên hệ VNPay mở quyền, nếu chưa mở thì yêu cầu hoàn tiền sẽ ở `FAILED` kèm mã lỗi VNPay trả về.
 
 ### Voucher
@@ -408,3 +416,20 @@ Hai loại: **voucher shop** (người bán tạo, chỉ giảm tiền hàng c�
 - CHECK trong CSDL: `0 ≤ used_count ≤ usage_limit`.
 
 **Hủy đơn trả lại lượt**: voucher shop trả khi đơn con dùng nó bị hủy; voucher sàn trả khi mọi đơn con của đơn tổng đều đã hủy. Khi hủy, dòng đơn tổng được khóa trước nên hai đơn con bị hủy cùng lúc vẫn trả voucher sàn đúng một lần.
+
+### Giao hàng (đơn vị vận chuyển giả lập)
+
+Trạng thái đơn con: `CONFIRMED → SHIPPING → DELIVERED → COMPLETED`, hoặc `SHIPPING → RETURNED` (giao thất bại).
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| PATCH | /seller/orders/:id/ship | SELLER | Giao cho đơn vị vận chuyển, sinh mã vận đơn (`VD` + 10 ký tự) |
+| POST | /shipping/webhook | Đơn vị vận chuyển (không token) | Báo kết quả `{ tracking_code, status: DELIVERED \| FAILED, reason?, timestamp }`, header `X-Signature` |
+| PATCH | /orders/sub-orders/:id/complete | CUSTOMER, SELLER | Người mua bấm "Đã nhận hàng" |
+
+- **Chữ ký webhook:** `X-Signature` = HMAC-SHA256 (khóa `SHIPPING_WEBHOOK_SECRET`) của chuỗi `tracking_code|status|reason|timestamp` (không có lý do thì để trống), dạng hex. Sai chữ ký: 401 `INVALID_SIGNATURE`. `timestamp` (mili giây) lệch quá 5 phút: 400 `WEBHOOK_EXPIRED` (chống gửi lại tin cũ). Mã vận đơn không có: 404 `SHIPMENT_NOT_FOUND`. Chưa cấu hình: 503 `SHIPPING_NOT_CONFIGURED`.
+- Webhook trả `{ data: { applied, status } }`. `applied: false`: tin trùng hoặc đơn không còn đang giao (đơn vị vận chuyển gửi lại nhiều lần chỉ xử lý một lần).
+- **Giao thành công** (`DELIVERED`): ghi `delivered_at`, cộng `sold_count` của sản phẩm, hẹn giờ tự hoàn tất sau `AUTO_COMPLETE_DAYS` ngày (BullMQ; server khởi động sẽ quét đơn quá thời gian chờ).
+- **Giao thất bại** (`FAILED`, bắt buộc `reason`): `RETURNED`, ghi `return_reason`, `returned_at`; hoàn tồn kho, trả lượt voucher; đơn đã trả VNPay thì tự hoàn tiền (cả tiền hàng và phí ship). Không cộng lượt bán.
+- **Hoàn tất** (`COMPLETED`): người mua bấm "Đã nhận hàng", hoặc hệ thống tự hoàn tất. Hai việc xảy ra cùng lúc thì chỉ một bên thành công (bên kia 409 `ORDER_STATUS_CHANGED`).
+- Thử ở máy cá nhân: dùng bộ Postman `shipping-tests` (tự ký webhook bằng biến secret `shippingWebhookSecret` của môi trường Postman, giá trị bằng `SHIPPING_WEBHOOK_SECRET`).

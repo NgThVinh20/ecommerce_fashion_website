@@ -1,8 +1,9 @@
-// Người bán quản lý đơn của shop mình: danh sách, chi tiết, xác nhận, hủy.
+// Người bán quản lý đơn của shop mình: danh sách, chi tiết, xác nhận, giao cho đơn vị vận chuyển, hủy.
 // Chỉ thấy đơn con của shop mình (id_shop lấy từ req.shop, không nhận từ client) và
 // không thấy đơn đang chờ thanh toán (người mua chưa trả tiền thì chưa cần chuẩn bị hàng).
 import type { Prisma, Shop, SubOrderStatus } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
+import { generateTrackingCode } from '../../../lib/shipping';
 import { AppError } from '../../../middlewares/errorHandler';
 import { cancelSubOrders, itemSelect, subOrderTotal, voucherSelect } from '../orders.common';
 import { processApprovedRefunds } from '../../payments/refunds.service';
@@ -15,6 +16,7 @@ const sellerSubOrderSelect = {
   shop_voucher: { select: voucherSelect },
   cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
+  tracking_code: true, returned_at: true, return_reason: true,
   // Thông tin giao hàng cần để đóng gói; không lộ email, id tài khoản người mua
   order: {
     select: {
@@ -71,6 +73,20 @@ export async function confirm(shop: Shop, id_sub_order: number) {
   const { count } = await prisma.subOrder.updateMany({
     where: { id_sub_order, id_shop: shop.id_shop, status: 'PENDING' },
     data: { status: 'CONFIRMED', confirmed_at: new Date() },
+  });
+  if (count === 0) throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
+  return getDetail(shop, id_sub_order);
+}
+
+// PATCH /seller/orders/:id/ship: đã xác nhận → đang giao. Tạo vận đơn (giả lập: sinh mã vận đơn).
+export async function ship(shop: Shop, id_sub_order: number) {
+  const current = await getDetail(shop, id_sub_order);
+  if (current.status !== 'CONFIRMED') {
+    throw new AppError(422, 'ORDER_NOT_SHIPPABLE', 'Chỉ giao được đơn đã xác nhận');
+  }
+  const { count } = await prisma.subOrder.updateMany({
+    where: { id_sub_order, id_shop: shop.id_shop, status: 'CONFIRMED' },
+    data: { status: 'SHIPPING', shipped_at: new Date(), tracking_code: generateTrackingCode() },
   });
   if (count === 0) throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
   return getDetail(shop, id_sub_order);

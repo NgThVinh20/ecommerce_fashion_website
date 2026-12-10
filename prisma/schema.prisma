@@ -77,6 +77,8 @@ model Shop {
   shop_categories ShopCategory[]
   sub_orders SubOrder[]
   vouchers   Voucher[]
+  ledger_entries LedgerEntry[]
+  withdrawals    Withdrawal[]
 
   @@map("shops")
 }
@@ -298,6 +300,7 @@ model SubOrder {
   items   SubOrderItem[]
   refunds Refund[]
   shop_voucher Voucher? @relation(fields: [id_shop_voucher], references: [id_voucher], onDelete: Restrict)
+  ledger_entries LedgerEntry[]
 
   @@index([id_order])
   @@index([status, delivered_at])          // tìm đơn đã giao quá hạn chờ để tự hoàn tất
@@ -460,4 +463,76 @@ model VoucherUsage {
   @@unique([id_voucher, id_user])
   @@index([id_order])
   @@map("voucher_usages")
+}
+
+// ================= Ví người bán =================
+
+// Hai quỹ trong ví: tạm giữ (chưa rút được) và khả dụng (rút được)
+enum LedgerBucket {
+  PENDING
+  AVAILABLE
+}
+
+enum LedgerType {
+  ORDER_DELIVERED      // đơn con giao thành công: + tạm giữ
+  ORDER_COMPLETED      // đơn con hoàn tất: − tạm giữ, + khả dụng
+  WITHDRAWAL           // gửi lệnh rút: − khả dụng
+  WITHDRAWAL_FEE       // phí rút (từ lần thứ 2 trong tháng): − khả dụng
+  WITHDRAWAL_REVERSAL  // lệnh rút bị từ chối / người bán hủy: + khả dụng
+  FEE_REVERSAL         // trả lại phí rút: + khả dụng
+}
+
+enum WithdrawalStatus {
+  PENDING    // chờ admin chuyển khoản
+  PAID       // admin đã chuyển khoản (ngoài hệ thống)
+  REJECTED   // admin từ chối, tiền trả lại khả dụng
+  CANCELLED  // người bán tự hủy, tiền trả lại khả dụng
+}
+
+// bảng ledger_entries (sổ cái): mỗi lần số dư của shop thay đổi là một bút toán.
+// Số dư trên bảng shops luôn bằng tổng các bút toán của quỹ đó.
+model LedgerEntry {
+  id_ledger_entry Int          @id @default(autoincrement())
+  id_shop         Int
+  type            LedgerType
+  bucket          LedgerBucket
+  amount          Decimal      @db.Decimal(15, 0)  // dương: cộng, âm: trừ (CHECK khác 0)
+  balance_after   Decimal      @db.Decimal(15, 0)  // số dư của quỹ này ngay sau bút toán
+  id_sub_order    Int?
+  id_withdrawal   Int?
+  created_at      DateTime     @default(now())
+
+  shop       Shop        @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  sub_order  SubOrder?   @relation(fields: [id_sub_order], references: [id_sub_order], onDelete: Restrict)
+  withdrawal Withdrawal? @relation(fields: [id_withdrawal], references: [id_withdrawal], onDelete: Restrict)
+
+  @@unique([id_sub_order, type, bucket])  // mỗi đơn con chỉ ghi mỗi loại bút toán một lần
+  @@index([id_shop, created_at])          // lịch sử giao dịch ví
+  @@index([id_withdrawal])
+  @@map("ledger_entries")
+}
+
+// bảng withdrawals: lệnh rút tiền. Tiền rút và phí bị trừ khỏi khả dụng ngay khi gửi lệnh (giữ chỗ).
+model Withdrawal {
+  id_withdrawal       Int              @id @default(autoincrement())
+  id_shop             Int
+  amount              Decimal          @db.Decimal(15, 0)  // số tiền rút, CHECK > 0
+  fee                 Decimal          @default(0) @db.Decimal(15, 0)  // phí rút, CHECK ≥ 0
+  status              WithdrawalStatus @default(PENDING)
+  bank_name           String           @db.VarChar(100)  // chụp tài khoản ngân hàng lúc gửi lệnh
+  bank_account_number String           @db.VarChar(20)
+  bank_account_name   String           @db.VarChar(100)
+  transfer_ref        String?          @db.VarChar(100)  // mã giao dịch ngân hàng khi admin chuyển khoản
+  reject_reason       String?          @db.VarChar(500)
+  processed_by        Int?                               // id admin xử lý
+  processed_at        DateTime?
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @updatedAt
+
+  shop    Shop          @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  entries LedgerEntry[]
+
+  @@index([id_shop, created_at])  // hạn mức ngày, phí theo tháng, danh sách của shop
+  @@index([status, created_at])   // admin lọc lệnh chờ chuyển khoản
+  @@map("withdrawals")
 }

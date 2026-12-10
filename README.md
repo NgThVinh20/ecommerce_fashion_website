@@ -95,6 +95,7 @@ Xem `.env.example`. Không đưa file `.env` lên Git. Máy phát triển và m�
 | `VNP_RETURN_URL` | Không (mặc định `http://localhost:3000/api/v1/payments/vnpay/return`) | Nơi VNPay chuyển trình duyệt người mua về sau khi thanh toán |
 | `VNP_API_URL` | Không (mặc định URL sandbox `merchant_webapi`) | API hoàn tiền của VNPay |
 | `SHIPPING_WEBHOOK_SECRET` | Khi dùng giao hàng | Chuỗi bí mật (tối thiểu 16 ký tự, tự đặt) để kiểm chữ ký webhook của đơn vị vận chuyển. Bỏ trống thì webhook báo 503 |
+| `WITHDRAWAL_FEE`, `WITHDRAWAL_DAILY_LIMIT`, `WITHDRAWAL_MIN_AMOUNT` | Không (mặc định `5000`, `50000000`, `50000`) | Rút tiền của người bán (đồng): phí từ lần thứ 2 trong tháng, hạn mức mỗi ngày của một shop, số tiền tối thiểu mỗi lần |
 | `AUTO_COMPLETE_DAYS` | Không (mặc định `3`) | Số ngày sau khi giao thành công thì tự hoàn tất đơn nếu người mua không bấm "Đã nhận hàng". Khi kiểm thử có thể đặt số nhỏ, vd `0.001` (khoảng 1,5 phút) |
 
 ### Gửi email (OTP)
@@ -123,6 +124,8 @@ src/
 │                    order-complete.job.ts: tự hoàn tất đơn đã giao quá thời gian chờ
 │   ├── payments/    Thanh toán VNPay (tạo link, IPN, Return URL) và hoàn tiền (refunds.service.ts)
 │   ├── shipping/    Webhook của đơn vị vận chuyển (giả lập): giao thành công, giao thất bại
+│   ├── wallet/      Ví người bán: wallet.common.ts (sổ cái, ghi bút toán); shop/: số dư, lịch sử, rút tiền;
+│                    admin/: xử lý lệnh rút
 │   └── vouchers/    Gốc: voucher shop (/seller/vouchers), voucher sàn (/admin/vouchers), xem công khai;
 │                    vouchers.common.ts: tính tiền giảm, dùng / trả lượt khi đặt và hủy đơn
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
@@ -331,7 +334,7 @@ Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗ
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 |---|---|---|---|
 | GET | /seller/orders | SELLER | Đơn con của shop, lọc `status`, tìm `q` theo mã đơn, phân trang. Chờ xác nhận: cũ nhất trước |
-| GET | /seller/orders/:id | SELLER | Chi tiết đơn con: dòng hàng, người nhận, hoa hồng, tiền thực nhận |
+| GET | /seller/orders/:id | SELLER | Chi tiết đơn con: dòng hàng, người nhận, hoa hồng, tiền thực nhận, trạng thái tiền `money_status` (`NOT_YET` chưa giao, `PENDING` tạm giữ, `AVAILABLE` đã vào khả dụng, `NONE` hủy / hoàn hàng) |
 | PATCH | /seller/orders/:id/confirm | SELLER | Chờ xác nhận → đã xác nhận |
 | PATCH | /seller/orders/:id/ship | SELLER | Đã xác nhận → đang giao: giao cho đơn vị vận chuyển, sinh mã vận đơn `tracking_code` (sai trạng thái: 422 `ORDER_NOT_SHIPPABLE`) |
 | PATCH | /seller/orders/:id/cancel | SELLER | Hủy `{ reason }` (5–500 ký tự) khi chờ xác nhận hoặc đã xác nhận, hoàn tồn kho |
@@ -429,7 +432,39 @@ Trạng thái đơn con: `CONFIRMED → SHIPPING → DELIVERED → COMPLETED`, h
 
 - **Chữ ký webhook:** `X-Signature` = HMAC-SHA256 (khóa `SHIPPING_WEBHOOK_SECRET`) của chuỗi `tracking_code|status|reason|timestamp` (không có lý do thì để trống), dạng hex. Sai chữ ký: 401 `INVALID_SIGNATURE`. `timestamp` (mili giây) lệch quá 5 phút: 400 `WEBHOOK_EXPIRED` (chống gửi lại tin cũ). Mã vận đơn không có: 404 `SHIPMENT_NOT_FOUND`. Chưa cấu hình: 503 `SHIPPING_NOT_CONFIGURED`.
 - Webhook trả `{ data: { applied, status } }`. `applied: false`: tin trùng hoặc đơn không còn đang giao (đơn vị vận chuyển gửi lại nhiều lần chỉ xử lý một lần).
-- **Giao thành công** (`DELIVERED`): ghi `delivered_at`, cộng `sold_count` của sản phẩm, hẹn giờ tự hoàn tất sau `AUTO_COMPLETE_DAYS` ngày (BullMQ; server khởi động sẽ quét đơn quá thời gian chờ).
+- **Giao thành công** (`DELIVERED`): ghi `delivered_at`, cộng `sold_count` của sản phẩm, cộng tiền tạm giữ cho người bán (xem mục **Ví người bán**), hẹn giờ tự hoàn tất sau `AUTO_COMPLETE_DAYS` ngày (BullMQ; server khởi động sẽ quét đơn quá thời gian chờ).
 - **Giao thất bại** (`FAILED`, bắt buộc `reason`): `RETURNED`, ghi `return_reason`, `returned_at`; hoàn tồn kho, trả lượt voucher; đơn đã trả VNPay thì tự hoàn tiền (cả tiền hàng và phí ship). Không cộng lượt bán.
-- **Hoàn tất** (`COMPLETED`): người mua bấm "Đã nhận hàng", hoặc hệ thống tự hoàn tất. Hai việc xảy ra cùng lúc thì chỉ một bên thành công (bên kia 409 `ORDER_STATUS_CHANGED`).
+- **Hoàn tất** (`COMPLETED`): người mua bấm "Đã nhận hàng", hoặc hệ thống tự hoàn tất; tiền của đơn chuyển từ tạm giữ sang khả dụng. Hai việc xảy ra cùng lúc thì chỉ một bên thành công (bên kia 409 `ORDER_STATUS_CHANGED`).
 - Thử ở máy cá nhân: dùng bộ Postman `shipping-tests` (tự ký webhook bằng biến secret `shippingWebhookSecret` của môi trường Postman, giá trị bằng `SHIPPING_WEBHOOK_SECRET`).
+
+### Ví người bán và rút tiền
+
+Mỗi shop có hai quỹ: **tạm giữ** (`pending_balance`, chưa rút được) và **khả dụng** (`available_balance`, rút được). Mọi thay đổi số dư là một **bút toán** trong bảng `ledger_entries` (sổ cái), kèm số dư sau bút toán; số dư luôn bằng tổng các bút toán.
+
+| Sự kiện | Bút toán |
+|---|---|
+| Giao thành công (COD và VNPay như nhau) | `ORDER_DELIVERED`: tạm giữ + tiền người bán nhận (`seller_amount`) |
+| Hoàn tất (người mua bấm "Đã nhận hàng" hoặc sau `AUTO_COMPLETE_DAYS` ngày) | `ORDER_COMPLETED`: tạm giữ −, khả dụng + |
+| Gửi lệnh rút | `WITHDRAWAL`: khả dụng − số tiền rút; `WITHDRAWAL_FEE`: khả dụng − phí (nếu có) |
+| Admin từ chối / người bán hủy lệnh rút | `WITHDRAWAL_REVERSAL`, `FEE_REVERSAL`: trả lại khả dụng |
+
+Hủy đơn hoặc giao thất bại: chưa có bút toán nào (tiền chỉ ghi khi giao thành công), không cần đảo.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /seller/wallet | SELLER | Số dư tạm giữ, khả dụng; đã rút hôm nay, còn được rút, phí lần tới, khóa rút đến lúc nào; tài khoản ngân hàng (che số) |
+| GET | /seller/wallet/transactions | SELLER | Lịch sử bút toán, mới nhất trước, lọc `bucket`, `type`, phân trang |
+| POST | /seller/withdrawals | SELLER | Gửi lệnh rút `{ amount }`, bắt buộc header `Idempotency-Key` |
+| GET | /seller/withdrawals | SELLER | Danh sách lệnh rút, lọc `status` |
+| GET | /seller/withdrawals/:id | SELLER | Chi tiết lệnh rút |
+| PATCH | /seller/withdrawals/:id/cancel | SELLER | Hủy lệnh đang chờ, trả lại tiền và phí |
+| GET | /admin/withdrawals | ADMIN | Lệnh rút toàn sàn, lọc `status` (chờ chuyển khoản: cũ nhất trước), tìm `q` theo tên shop |
+| GET | /admin/withdrawals/:id | ADMIN | Chi tiết, số tài khoản đầy đủ, các bút toán |
+| PATCH | /admin/withdrawals/:id/paid | ADMIN | Đã chuyển khoản (ngoài hệ thống) `{ transfer_ref }` |
+| PATCH | /admin/withdrawals/:id/reject | ADMIN | Từ chối `{ reason }` (5–500 ký tự), trả lại tiền và phí |
+
+- **Quy tắc rút:** tối thiểu `WITHDRAWAL_MIN_AMOUNT` (sai: 400). Lần rút đầu mỗi tháng miễn phí, từ lần thứ 2 thu `WITHDRAWAL_FEE` (lệnh bị từ chối / hủy không tính). Tổng tiền rút trong ngày (giờ Việt Nam) không quá `WITHDRAWAL_DAILY_LIMIT`. Tiền rút và phí bị trừ khỏi khả dụng ngay khi gửi lệnh (giữ chỗ); số tài khoản ngân hàng được chụp vào lệnh.
+- **Lỗi:** chưa có tài khoản ngân hàng: 422 `BANK_ACCOUNT_MISSING`; vừa đổi tài khoản trong 24 giờ: 422 `BANK_RECENTLY_CHANGED`; không đủ khả dụng (tiền rút + phí): 422 `INSUFFICIENT_BALANCE`; vượt hạn mức ngày: 422 `DAILY_LIMIT_EXCEEDED`; lệnh không còn chờ: 422 `WITHDRAWAL_NOT_PENDING`; vừa được xử lý ở nơi khác: 409 `WITHDRAWAL_STATUS_CHANGED`.
+- **Đổi tài khoản ngân hàng** khi đang có lệnh rút chờ chuyển khoản: 422 `WITHDRAWAL_PENDING`. Sau khi đổi, rút tiền bị khóa 24 giờ.
+- **Chống vượt hạn mức khi gửi nhiều lệnh cùng lúc:** lệnh rút khóa dòng shop trước (câu `UPDATE`), nên các lệnh của cùng một shop chạy lần lượt và phép cộng số đã rút trong ngày luôn đúng. CHECK trong CSDL: số dư không âm, bút toán khác 0, mỗi đơn con chỉ ghi mỗi loại bút toán một lần (unique).
+- Admin đánh dấu đã chuyển / từ chối: gửi email cho chủ shop.

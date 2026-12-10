@@ -117,7 +117,9 @@ src/
 │   ├── cart/        Giỏ hàng của người mua (CUSTOMER, SELLER)
 │   ├── orders/      Gốc: người mua đặt hàng, xem, hủy; shop/: người bán xác nhận, hủy; admin/: xem toàn sàn;
 │                    order-expiry.job.ts: tự hủy đơn VNPAY quá hạn thanh toán
-│   └── payments/    Thanh toán VNPay (tạo link, IPN, Return URL) và hoàn tiền (refunds.service.ts)
+│   ├── payments/    Thanh toán VNPay (tạo link, IPN, Return URL) và hoàn tiền (refunds.service.ts)
+│   └── vouchers/    Gốc: voucher shop (/seller/vouchers), voucher sàn (/admin/vouchers), xem công khai;
+│                    vouchers.common.ts: tính tiền giảm, dùng / trả lượt khi đặt và hủy đơn
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
 prisma/            schema.prisma, migrations, seed.ts
 postman/           Bộ request kiểm thử API
@@ -304,17 +306,18 @@ Mỗi lần đặt tạo **1 đơn tổng** (một lần thanh toán) và **mỗ
 
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 |---|---|---|---|
-| POST | /orders/preview | CUSTOMER, SELLER | Xem trước `{ cart_item_ids }`: gom theo shop, phí ship, tổng tiền (không ghi gì) |
-| POST | /orders | CUSTOMER, SELLER | Đặt hàng `{ cart_item_ids, receiver_name, receiver_phone, shipping_address, note?, payment_method }`, bắt buộc header `Idempotency-Key` |
+| POST | /orders/preview | CUSTOMER, SELLER | Xem trước `{ cart_item_ids, voucher_codes? }`: gom theo shop, phí ship, tiền giảm, tổng tiền (không ghi gì) |
+| POST | /orders | CUSTOMER, SELLER | Đặt hàng `{ cart_item_ids, voucher_codes?, receiver_name, receiver_phone, shipping_address, note?, payment_method }`, bắt buộc header `Idempotency-Key` |
 | GET | /orders | CUSTOMER, SELLER | Đơn của tôi theo từng đơn con, lọc `status`, phân trang `page`, `limit` |
 | GET | /orders/:id | CUSTOMER, SELLER | Chi tiết đơn tổng (id đơn tổng) |
 | PATCH | /orders/sub-orders/:id/cancel | CUSTOMER, SELLER | Hủy đơn con `{ reason? }` |
 
 - `payment_method`: `COD` → đơn con `PENDING` (chờ xác nhận). `VNPAY` → `PENDING_PAYMENT`, quá `ORDER_PAYMENT_TIMEOUT_MINUTES` phút chưa thanh toán thì tự hủy (`cancelled_by: SYSTEM`) và hoàn tồn kho.
-- Đặt hàng chạy trong một transaction: kiểm tra lại từng món, xóa món khỏi giỏ, trừ tồn kho có điều kiện (`stock >= số lượng`, theo thứ tự `id_sku`), tạo đơn. Lỗi ở bất kỳ bước nào thì không có gì thay đổi.
+- Đặt hàng chạy trong một transaction: kiểm tra lại từng món, xóa món khỏi giỏ, trừ tồn kho có điều kiện (`stock >= số lượng`, theo thứ tự `id_sku`), giữ lượt voucher có điều kiện, tạo đơn, ghi người đã dùng voucher. Lỗi ở bất kỳ bước nào thì không có gì thay đổi.
+- `voucher_codes`: tối đa 1 mã sàn và 1 mã cho mỗi shop (xem mục **Voucher**). Đơn tổng có `discount_total` (giảm của shop + giảm của sàn) và `platform_voucher`; mỗi đơn con có `shop_discount`, `platform_discount`, `shop_voucher`. Số tiền của đơn con (`total`) = tiền hàng + ship − `shop_discount` − `platform_discount`.
 - `Idempotency-Key`: chuỗi 8–100 ký tự (chữ, số, `-`, `_`), mỗi lần bấm "Đặt hàng" một key mới. Gửi lại cùng key, cùng nội dung: trả lại đúng đơn đã tạo (201, header `Idempotent-Replayed: true`). Lần trước chưa xong: 409 `REQUEST_IN_PROGRESS`. Cùng key, nội dung khác: 422 `IDEMPOTENCY_KEY_REUSED`. Thiếu key: 400 `IDEMPOTENCY_KEY_REQUIRED`.
 - Món không có trong giỏ của mình: 404 `CART_ITEM_NOT_FOUND`. Hai yêu cầu cùng đặt một món trong giỏ: yêu cầu sau 409 `CART_CHANGED`. Không đủ hàng: 422 `INSUFFICIENT_STOCK`. Sản phẩm không còn bán: 422 `SKU_NOT_AVAILABLE`. Hàng của shop mình: 422 `CANNOT_BUY_OWN_PRODUCT`.
-- Hủy: đơn đang chờ thanh toán thì hủy cả đơn tổng; đơn chờ xác nhận thì hủy riêng đơn con đó; trạng thái khác 422 `ORDER_NOT_CANCELLABLE`. Đơn của người khác: 404 `ORDER_NOT_FOUND`.
+- Hủy: đơn đang chờ thanh toán thì hủy cả đơn tổng; đơn chờ xác nhận thì hủy riêng đơn con đó; trạng thái khác 422 `ORDER_NOT_CANCELLABLE`. Đơn của người khác: 404 `ORDER_NOT_FOUND`. Hủy đơn (người mua, người bán, hệ thống) đều trả lại lượt voucher.
 - Người mua không thấy hoa hồng và số tiền người bán nhận.
 
 ### Đơn hàng (người bán)
@@ -369,3 +372,39 @@ Mỗi lần người mua bấm "Thanh toán" tạo một bản ghi trong bảng 
 - Chuyển sang `PROCESSING` bằng cập nhật có điều kiện: nhiều admin bấm cùng lúc chỉ gọi VNPay một lần.
 - Mọi đơn con đều đã hủy và đã hoàn → `payment_status` của đơn tổng thành `REFUNDED`.
 - Lưu ý: VNPay **hạn chế chức năng hoàn tiền trên sandbox**; cần liên hệ VNPay mở quyền, nếu chưa mở thì yêu cầu hoàn tiền sẽ ở `FAILED` kèm mã lỗi VNPay trả về.
+
+### Voucher
+
+Hai loại: **voucher shop** (người bán tạo, chỉ giảm tiền hàng của shop đó, người bán chịu) và **voucher sàn** (admin tạo, giảm trên cả đơn tổng, sàn chịu). Không giảm phí ship.
+
+| Phương thức | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | /seller/vouchers | SELLER | Voucher của shop mình, lọc `status` (`upcoming` / `ongoing` / `ended`), tìm `q` theo mã hoặc tên, phân trang |
+| POST | /seller/vouchers | SELLER | Tạo voucher shop |
+| GET | /seller/vouchers/:id | SELLER | Chi tiết, kèm `state`, `used_count`, `remaining` |
+| PATCH | /seller/vouchers/:id | SELLER | Sửa (xem quy tắc bên dưới) |
+| PATCH | /seller/vouchers/:id/end | SELLER | Kết thúc sớm voucher đang diễn ra |
+| DELETE | /seller/vouchers/:id | SELLER | Xóa voucher chưa bắt đầu |
+| GET, POST, PATCH, DELETE | /admin/vouchers... | ADMIN | Như trên, cho voucher sàn |
+| GET | /vouchers | Công khai | Voucher sàn đang diễn ra, còn lượt |
+| GET | /shops/:slug/vouchers | Công khai | Voucher của shop đang diễn ra, còn lượt |
+
+- Tạo: `{ code, name, discount_type, discount_value, max_discount?, min_order_value?, usage_limit, start_at, end_at }`.
+  - `code`: 5–20 chữ cái không dấu hoặc chữ số, tự đổi in hoa, **duy nhất toàn sàn** (trùng: 409 `VOUCHER_CODE_EXISTS`).
+  - `discount_type`: `FIXED` (giảm số tiền, tối thiểu 1.000đ) hoặc `PERCENT` (1–100%, **bắt buộc** `max_discount`).
+  - `min_order_value`: tiền hàng tối thiểu (mặc định 0). `usage_limit`: tổng số lượt. Mỗi người dùng một voucher **1 lần**.
+  - `start_at`, `end_at`: ISO 8601 có múi giờ (vd `2026-12-10T00:00:00+07:00`), bắt đầu không ở quá khứ, chạy tối đa 180 ngày.
+- Sửa: chưa bắt đầu thì sửa được mọi trường; đang diễn ra chỉ đổi tên, tăng `usage_limit`, lùi `end_at` (trường khác: 422 `VOUCHER_FIELD_LOCKED`); đã kết thúc: 422 `VOUCHER_ENDED`. Kết thúc sớm voucher chưa bắt đầu: 422 `VOUCHER_NOT_ONGOING`. Xóa voucher đã bắt đầu: 422 `VOUCHER_NOT_DELETABLE`. Voucher vừa đổi trạng thái giữa chừng: 409 `VOUCHER_STATUS_CHANGED`.
+- Voucher của shop khác, hoặc voucher shop gọi qua `/admin`: 404 `VOUCHER_NOT_FOUND`.
+
+**Tính tiền khi đặt hàng**
+- Voucher shop: tính trên tiền hàng của shop đó. Hoa hồng sàn vẫn tính trên giá trước giảm, nên tiền giảm không vượt phần người bán nhận (`seller_amount` ≥ 0).
+- Voucher sàn: tính trên tổng tiền hàng sau khi trừ voucher shop, rồi **chia về các đơn con theo tỉ lệ tiền hàng** (làm tròn đến đồng, đồng lẻ cho đơn có phần lẻ lớn nhất). Người bán vẫn nhận đủ. Hủy / hoàn tiền một đơn con thì hoàn đúng số người mua đã trả cho đơn con đó.
+- Lỗi: 404 `VOUCHER_NOT_FOUND`; 422 `VOUCHER_NOT_STARTED`, `VOUCHER_EXPIRED`, `VOUCHER_USED_UP`, `VOUCHER_ALREADY_USED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE` (không có hàng của shop đó trong đơn), `DUPLICATE_VOUCHER` (2 mã sàn hoặc 2 mã cùng shop).
+
+**Chống dùng quá lượt** (trong transaction đặt hàng)
+- `UPDATE vouchers SET used_count = used_count + 1 WHERE ... AND used_count < usage_limit AND <đang trong thời gian>`: nhiều người cùng dùng voucher còn 1 lượt thì chỉ một người được.
+- Bảng `voucher_usages` unique `(id_voucher, id_user)`: một người mở 2 tab đặt cùng mã thì tab sau 422 `VOUCHER_ALREADY_USED`, không tạo đơn, không mất lượt.
+- CHECK trong CSDL: `0 ≤ used_count ≤ usage_limit`.
+
+**Hủy đơn trả lại lượt**: voucher shop trả khi đơn con dùng nó bị hủy; voucher sàn trả khi mọi đơn con của đơn tổng đều đã hủy. Khi hủy, dòng đơn tổng được khóa trước nên hai đơn con bị hủy cùng lúc vẫn trả voucher sàn đúng một lần.

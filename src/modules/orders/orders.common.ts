@@ -3,6 +3,7 @@
 import { CancelledBy, Prisma, SubOrderStatus } from "@prisma/client";
 import { randomInt } from "crypto";
 import { AppError } from "../../middlewares/errorHandler";
+import { releaseVouchers } from "../vouchers/vouchers.common";
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; 
 // Mã đơn tổng: DH + yyMMdd + 6 ký tự ngẫu nhiên, vd DH261203A7K2QX
@@ -23,6 +24,7 @@ type CancelOptions = {
 
 
 export async function cancelSubOrders(tx: Prisma.TransactionClient, opts: CancelOptions) {
+  await lockParentOrders(tx, opts.ids);
   const {count} = await tx.subOrder.updateMany({
     where: { id_sub_order: { in: opts.ids }, status: { in: opts.from } },
     data: {
@@ -38,6 +40,22 @@ export async function cancelSubOrders(tx: Prisma.TransactionClient, opts: Cancel
   await restoreStock(tx, opts.ids);
   // Đơn đã thanh toán: người mua hủy → chờ admin xét lý do; người bán / hệ thống hủy → tự duyệt hoàn tiền
   await markRefundIfPaid(tx, opts.ids, opts.by === 'BUYER' ? 'REQUESTED' : 'APPROVED');
+  // Trả lại lượt voucher (voucher sàn: chỉ khi mọi đơn con của đơn tổng đều đã hủy)
+  await releaseVouchers(tx, opts.ids);
+}
+
+// Khóa dòng đơn tổng trước khi hủy (cùng thứ tự với IPN: đơn tổng → đơn con). Hai lần hủy hai đơn con của cùng
+// một đơn chạy lần lượt, nên lần sau thấy đúng là mọi đơn con đã hủy và trả lại voucher sàn.
+async function lockParentOrders(tx: Prisma.TransactionClient, subOrderIds: number[]) {
+  const parents = await tx.subOrder.findMany({
+    where: { id_sub_order: { in: subOrderIds } },
+    distinct: ['id_order'],
+    orderBy: { id_order: 'asc' },
+    select: { id_order: true },
+  });
+  for (const { id_order } of parents) {
+    await tx.order.update({ where: { id_order }, data: { updated_at: new Date() } });
+  }
 }
 
 // Đơn con đã hủy thuộc đơn tổng đã thanh toán → cần hoàn tiền số tiền của đơn con đó
@@ -77,7 +95,12 @@ export const itemSelect = {
 
 export const shopSelect = { id_shop: true, shop_name: true, slug: true } satisfies Prisma.ShopSelect;
 
-// Số tiền người mua trả cho một đơn con
-export function subOrderTotal(s: { items_total: Prisma.Decimal; shipping_fee: Prisma.Decimal; shop_discount: Prisma.Decimal }) {
-  return s.items_total.add(s.shipping_fee).sub(s.shop_discount);
-}
+// Số tiền người mua trả cho một đơn con (cũng là số tiền hoàn khi hủy đơn con đã thanh toán)
+export function subOrderTotal(s: {
+  items_total: Prisma.Decimal; shipping_fee: Prisma.Decimal; shop_discount: Prisma.Decimal; platform_discount: Prisma.Decimal;
+}) {
+  return s.items_total.add(s.shipping_fee).sub(s.shop_discount).sub(s.platform_discount);
+}
+
+// Voucher hiển thị kèm đơn
+export const voucherSelect = { code: true, name: true } satisfies Prisma.VoucherSelect;

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voucherCodesField } from '../vouchers/vouchers.schema';
 
 export const MAX_ORDER_ITEMS = 100; // bằng giới hạn số món trong giỏ
 
@@ -17,11 +18,13 @@ const cartItemIdsField = z
 // preview
 export const previewOrderSchema = z.object({
   cart_item_ids: cartItemIdsField,
+  voucher_codes: voucherCodesField, // 1 mã sàn + 1 mã mỗi shop, không bắt buộc
 });
 
 // POST /orders
 export const createOrderSchema = z.object({
   cart_item_ids: cartItemIdsField,
+  voucher_codes: voucherCodesField,
   receiver_name: z.string().trim().min(2, 'Tên người nhận tối thiểu 2 ký tự').max(100),
   receiver_phone: z.string().trim().regex(/^0\d{9,10}$/, 'Số điện thoại không hợp lệ'),
   shipping_address: z.string().trim().min(10, 'Địa chỉ tối thiểu 10 ký tự').max(500),
@@ -73,4 +76,4 @@ export const orderIdParamSchema = z.object({
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListMyOrdersQuery = z.infer<typeof listMyOrdersQuerySchema>;
 export type ListShopOrdersQuery = z.infer<typeof listShopOrdersQuerySchema>;
-export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;
+export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;

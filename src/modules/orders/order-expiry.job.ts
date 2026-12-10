@@ -29,14 +29,23 @@ export async function scheduleOrderExpiry(id_order: number, expiresAt: Date) {
 // Hủy một đơn nếu vẫn chưa thanh toán và đã quá hạn. Trả về true nếu đã hủy.
 export async function cancelExpiredOrder(id_order: number) {
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({
-      where: { id_order, payment_status: 'UNPAID', payment_expires_at: { lte: new Date() } },
-      select: { sub_orders: { where: { status: 'PENDING_PAYMENT' }, select: { id_sub_order: true } } },
+    // Khóa dòng đơn tổng và kiểm tra trong cùng một câu lệnh: IPN báo tiền về đúng lúc này thì một bên chờ bên kia
+    // (IPN xong trước → đơn đã PAID, không hủy; hủy xong trước → IPN thấy đơn con đã hủy, tự hoàn tiền).
+    const now = new Date();
+    const { count } = await tx.order.updateMany({
+      where: { id_order, payment_status: 'UNPAID', payment_expires_at: { lte: now } },
+      data: { updated_at: now },
     });
-    if (!order || order.sub_orders.length === 0) return false; // đã thanh toán, đã hủy, hoặc chưa đến hạn
+    if (count === 0) return false; // đã thanh toán, hoặc chưa đến hạn
+
+    const subs = await tx.subOrder.findMany({
+      where: { id_order, status: 'PENDING_PAYMENT' },
+      select: { id_sub_order: true },
+    });
+    if (subs.length === 0) return false; // đã hủy trước đó
 
     await cancelSubOrders(tx, {
-      ids: order.sub_orders.map((s) => s.id_sub_order),
+      ids: subs.map((s) => s.id_sub_order),
       from: ['PENDING_PAYMENT'],
       by: 'SYSTEM',
       reason: 'Quá thời hạn thanh toán',

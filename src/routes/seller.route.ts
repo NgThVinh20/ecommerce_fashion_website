@@ -5,6 +5,7 @@ import { sellerShopRoutes } from '../modules/shops/seller/seller-shops.routes';
 import { sellerProductRoutes } from '../modules/products/shop/shop-products.routes';
 import { sellerShopCategoryRoutes } from '../modules/categories/shop/shop-categories.routes';
 import { sellerOrderRoutes } from '../modules/orders/shop/shop-orders.routes';
+import { sellerVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 
 export const sellerRoutes = Router();
 
@@ -14,3 +15,4 @@ sellerRoutes.use('/shop', sellerShopRoutes);
 sellerRoutes.use('/products', sellerProductRoutes);
 sellerRoutes.use('/shop-categories', sellerShopCategoryRoutes);
 sellerRoutes.use('/orders', sellerOrderRoutes);
+sellerRoutes.use('/vouchers', sellerVoucherRoutes);

@@ -39,6 +39,7 @@ model User {
   shop          Shop?
   cart          CartItem[]
   orders        Order[]
+  voucher_usages VoucherUsage[]
   @@map("users") // Tên bảng thật trong PostgreSQL
 }
 
@@ -75,6 +76,7 @@ model Shop {
   products Product[]
   shop_categories ShopCategory[]
   sub_orders SubOrder[]
+  vouchers   Voucher[]
 
   @@map("shops")
 }
@@ -245,7 +247,8 @@ model Order {
   paid_at            DateTime?
   items_total        Decimal       @db.Decimal(15, 0)
   shipping_fee_total Decimal       @db.Decimal(15, 0)
-  discount_total     Decimal       @default(0) @db.Decimal(15, 0)
+  discount_total     Decimal       @default(0) @db.Decimal(15, 0) // tổng giảm: voucher các shop + voucher sàn
+  id_platform_voucher Int?                                         // voucher sàn đã dùng
   grand_total        Decimal       @db.Decimal(15, 0)        // số tiền người mua trả
   created_at         DateTime      @default(now())
   updated_at         DateTime      @updatedAt
@@ -253,6 +256,8 @@ model Order {
   user       User       @relation(fields: [id_user], references: [id_user], onDelete: Restrict)
   sub_orders SubOrder[]
   payments   Payment[]
+  platform_voucher Voucher?       @relation(fields: [id_platform_voucher], references: [id_voucher], onDelete: Restrict)
+  voucher_usages   VoucherUsage[]
 
   @@index([id_user, created_at])                 // "Đơn mua của tôi", mới nhất trước
   @@index([payment_status, payment_expires_at])  // tìm đơn quá hạn thanh toán
@@ -266,7 +271,9 @@ model SubOrder {
   status            SubOrderStatus
   items_total       Decimal        @db.Decimal(15, 0)
   shipping_fee      Decimal        @db.Decimal(15, 0)
-  shop_discount     Decimal        @default(0) @db.Decimal(15, 0)
+  shop_discount     Decimal        @default(0) @db.Decimal(15, 0) // voucher shop (người bán chịu)
+  platform_discount Decimal        @default(0) @db.Decimal(15, 0) // phần voucher sàn chia về đơn con này (sàn chịu)
+  id_shop_voucher   Int?                                          // voucher shop đã dùng
   commission_amount Decimal        @db.Decimal(15, 0)       // hoa hồng sàn
   seller_amount     Decimal        @db.Decimal(15, 0)       // người bán thực nhận
   cancel_reason     String?        @db.VarChar(500)
@@ -286,6 +293,7 @@ model SubOrder {
   shop  Shop           @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
   items   SubOrderItem[]
   refunds Refund[]
+  shop_voucher Voucher? @relation(fields: [id_shop_voucher], references: [id_voucher], onDelete: Restrict)
 
   @@index([id_order])
   @@index([id_shop, status, created_at])  // người bán lọc đơn theo trạng thái
@@ -389,4 +397,62 @@ model Refund {
 
   @@index([id_sub_order])
   @@map("refunds")
+}
+
+// ================= Voucher =================
+
+enum VoucherScope {
+  SHOP      // người bán tạo: giảm tiền hàng của shop đó, người bán chịu
+  PLATFORM  // admin tạo: giảm trên cả đơn tổng, sàn chịu
+}
+
+enum DiscountType {
+  FIXED    // giảm một số tiền
+  PERCENT  // giảm theo %, bắt buộc có mức giảm tối đa
+}
+
+// bảng vouchers
+model Voucher {
+  id_voucher      Int          @id @default(autoincrement())
+  scope           VoucherScope
+  id_shop         Int?                                          // voucher shop: shop tạo; voucher sàn: null (CHECK)
+  code            String       @unique @db.VarChar(20)          // mã người mua nhập, chữ in hoa và số
+  name            String       @db.VarChar(100)
+  discount_type   DiscountType
+  discount_value  Decimal      @db.Decimal(15, 0)               // FIXED: số tiền; PERCENT: 1–100
+  max_discount    Decimal?     @db.Decimal(15, 0)               // PERCENT: giảm tối đa
+  min_order_value Decimal      @default(0) @db.Decimal(15, 0)   // tiền hàng tối thiểu để dùng được
+  usage_limit     Int                                           // tổng số lượt
+  used_count      Int          @default(0)                      // tăng có điều kiện khi đặt, giảm khi đơn bị hủy
+  start_at        DateTime
+  end_at          DateTime
+  created_at      DateTime     @default(now())
+  updated_at      DateTime     @updatedAt
+
+  shop       Shop?          @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  usages     VoucherUsage[]
+  orders     Order[]
+  sub_orders SubOrder[]
+
+  @@index([scope, end_at])    // voucher sàn đang diễn ra
+  @@index([id_shop, end_at])  // voucher của một shop
+  @@map("vouchers")
+}
+
+// bảng voucher_usages: ai đã dùng voucher nào, trong đơn nào. Unique (voucher, người dùng): mỗi người 1 lần.
+// Đơn bị hủy thì xóa dòng này và trả lại lượt.
+model VoucherUsage {
+  id_voucher_usage Int      @id @default(autoincrement())
+  id_voucher       Int
+  id_user          Int
+  id_order         Int
+  created_at       DateTime @default(now())
+
+  voucher Voucher @relation(fields: [id_voucher], references: [id_voucher], onDelete: Restrict)
+  user    User    @relation(fields: [id_user], references: [id_user], onDelete: Restrict)
+  order   Order   @relation(fields: [id_order], references: [id_order], onDelete: Restrict)
+
+  @@unique([id_voucher, id_user])
+  @@index([id_order])
+  @@map("voucher_usages")
 }

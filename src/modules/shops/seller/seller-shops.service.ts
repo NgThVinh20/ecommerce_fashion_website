@@ -104,10 +104,13 @@ export async function updateApplication(id_user: number, input: UpdateApplicatio
 // ẩn số tài khoản ngân hàng
 const maskAccount = (n: string) => '*'.repeat(Math.max(n.length - 4, 0)) + n.slice(-4);
 
-// tối đa 1 lần đổi mỗi 30 ngày (lần khai lúc đăng ký shop không tính)
-function verifyUpdateBank(shop: Shop) {
+// tối đa 1 lần đổi mỗi 30 ngày (lần khai lúc đăng ký shop không tính); đang có lệnh rút chờ chuyển khoản thì không cho đổi
+async function verifyUpdateBank(shop: Shop, db: Prisma.TransactionClient = prisma) {
   countUpdate(shop.bank_updated_at, BANK_UPDATE_INTERVAL_DAYS, 'BANK_UPDATE_TOO_SOON', 'đổi tài khoản ngân hàng');
-  // chưa làm: đang có yêu cầu rút tiền chờ duyệt thì không cho đổi
+  const pending = await db.withdrawal.count({ where: { id_shop: shop.id_shop, status: 'PENDING' } });
+  if (pending > 0) {
+    throw new AppError(422, 'WITHDRAWAL_PENDING', 'Đang có lệnh rút tiền chờ chuyển khoản, chưa đổi được tài khoản ngân hàng');
+  }
 }
 
 async function findOwner(id_user: number) {
@@ -121,7 +124,7 @@ async function findOwner(id_user: number) {
 
 // gửi mã OTP về email chủ shop trước khi đổi
 export async function sendBankOtp(shop: Shop, id_user: number) {
-  verifyUpdateBank(shop);
+  await verifyUpdateBank(shop);
   const user = await findOwner(id_user);
 
   const result = await issueOtp('bank', id_user, (otp) =>
@@ -143,7 +146,7 @@ export async function sendBankOtp(shop: Shop, id_user: number) {
 }
 
 export async function updateBank(shop: Shop, id_user: number, input: UpdateBankInput) {
-  verifyUpdateBank(shop);
+  await verifyUpdateBank(shop);
   const user = await findOwner(id_user);
 
   // nhập lại mật khẩu
@@ -154,16 +157,21 @@ export async function updateBank(shop: Shop, id_user: number, input: UpdateBankI
   //  mã OTP đúng 
   await consumeOtp('bank', id_user, input.otp);
 
-  const updated = await prisma.shop.update({
-    where: { id_shop: shop.id_shop },
-    data: {
-      bank_name: input.bank_name,
-      bank_account_number: input.bank_account_number,
-      bank_account_name: input.bank_account_name,
-      bank_updated_at: new Date(), 
-    },
+  // Cập nhật trước (khóa dòng shop), rồi kiểm tra lại lệnh rút chờ: người bán gửi lệnh rút đúng lúc này thì một bên chờ bên kia.
+  // Sau khi đổi, rút tiền bị khóa 24 giờ (kiểm tra ở lệnh rút, theo bank_updated_at).
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.shop.update({
+      where: { id_shop: shop.id_shop },
+      data: {
+        bank_name: input.bank_name,
+        bank_account_number: input.bank_account_number,
+        bank_account_name: input.bank_account_name,
+        bank_updated_at: new Date(),
+      },
+    });
+    await verifyUpdateBank(shop, tx);
+    return row;
   });
-  // chưa làm chặn rút tiền trong 24 giờ sau bank_updated_at
 
   //  báo cho chủ shop. Gửi thư lỗi thì chỉ ghi log, không hủy việc đổi đã thành công.
   sendMail({

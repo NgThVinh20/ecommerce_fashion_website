@@ -39,6 +39,11 @@ const envSchema = z.object({
   // Giao hàng (đơn vị vận chuyển giả lập): chuỗi bí mật ký webhook; số ngày chờ trước khi tự hoàn tất đơn đã giao
   SHIPPING_WEBHOOK_SECRET: z.string().min(16, 'SHIPPING_WEBHOOK_SECRET tối thiểu 16 ký tự').optional(),
   AUTO_COMPLETE_DAYS: z.coerce.number().positive().default(3),
+
+  // Rút tiền của người bán (đồng): phí từ lần thứ 2 trong tháng, hạn mức mỗi ngày, số tiền tối thiểu mỗi lần
+  WITHDRAWAL_FEE: z.coerce.number().int().min(0).default(5000),
+  WITHDRAWAL_DAILY_LIMIT: z.coerce.number().int().positive().default(50_000_000),
+  WITHDRAWAL_MIN_AMOUNT: z.coerce.number().int().positive().default(50_000),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -4,6 +4,7 @@ import { CancelledBy, Prisma, SubOrderStatus } from "@prisma/client";
 import { randomInt } from "crypto";
 import { AppError } from "../../middlewares/errorHandler";
 import { releaseVouchers } from "../vouchers/vouchers.common";
+import { releaseCompleted } from "../wallet/wallet.common";
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; 
 // Mã đơn tổng: DH + yyMMdd + 6 ký tự ngẫu nhiên, vd DH261203A7K2QX
@@ -68,14 +69,16 @@ async function releaseSubOrders(tx: Prisma.TransactionClient, ids: number[], ref
 /**
  * Hoàn tất đơn con đã giao: DELIVERED → COMPLETED (người mua bấm "Đã nhận hàng", hoặc hết thời gian chờ).
  * `extra`: điều kiện thêm (đơn của người mua này; đã giao trước mốc thời gian). Trả về false nếu không cập nhật được.
- * Nhánh dòng tiền sẽ chuyển tiền tạm giữ sang khả dụng tại đây, trong cùng transaction.
+ * Cùng transaction: chuyển tiền của đơn từ tạm giữ sang khả dụng.
  */
 export async function completeSubOrder(tx: Prisma.TransactionClient, id_sub_order: number, extra: Prisma.SubOrderWhereInput = {}) {
   const { count } = await tx.subOrder.updateMany({
     where: { ...extra, id_sub_order, status: 'DELIVERED' },
     data: { status: 'COMPLETED', completed_at: new Date() },
   });
-  return count > 0;
+  if (count === 0) return false;
+  await releaseCompleted(tx, id_sub_order);
+  return true;
 }
 
 // Khóa dòng đơn tổng trước khi hủy (cùng thứ tự với IPN: đơn tổng → đơn con). Hai lần hủy hai đơn con của cùng

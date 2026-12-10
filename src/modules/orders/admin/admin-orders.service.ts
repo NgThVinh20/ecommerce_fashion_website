@@ -2,7 +2,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { AppError } from '../../../middlewares/errorHandler';
-import { itemSelect, shopSelect, subOrderTotal } from '../orders.common';
+import { itemSelect, shopSelect, subOrderTotal, voucherSelect } from '../orders.common';
 import type { ListAllOrdersQuery } from '../orders.schema';
 
 const buyerSelect = { id_user: true, fullname: true, email: true } satisfies Prisma.UserSelect;
@@ -30,7 +30,8 @@ export async function list(query: ListAllOrdersQuery) {
       take: limit,
       select: {
         id_sub_order: true, sub_order_code: true, status: true,
-        items_total: true, shipping_fee: true, shop_discount: true, commission_amount: true, seller_amount: true,
+        items_total: true, shipping_fee: true, shop_discount: true, platform_discount: true,
+        commission_amount: true, seller_amount: true,
         cancel_reason: true, cancelled_by: true, refund_status: true, created_at: true,
         shop: { select: shopSelect },
         order: { select: { id_order: true, order_code: true, payment_method: true, payment_status: true, user: { select: buyerSelect } } },
@@ -47,10 +48,12 @@ export async function getDetail(id_order: number) {
     where: { id_order },
     include: {
       user: { select: buyerSelect },
+      platform_voucher: { select: voucherSelect },
       sub_orders: {
         orderBy: { id_sub_order: 'asc' },
         include: {
           shop: { select: shopSelect },
+          shop_voucher: { select: voucherSelect },
           items: { select: { ...itemSelect, commission_rate: true, commission_amount: true }, orderBy: { id_sub_order_item: 'asc' } },
           refunds: { orderBy: { id_refund: 'desc' } }, // nhật ký các lần gọi API hoàn tiền
         },

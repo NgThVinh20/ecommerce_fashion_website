@@ -2,8 +2,9 @@ import { Prisma } from '@prisma/client';
 import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middlewares/errorHandler';
-import { cancelSubOrders, generateOrderCode, itemSelect, shopSelect, subOrderTotal } from './orders.common';
+import { cancelSubOrders, generateOrderCode, itemSelect, shopSelect, subOrderTotal, voucherSelect } from './orders.common';
 import { scheduleOrderExpiry } from './order-expiry.job';
+import { applyVouchers, claimVouchers, loadVouchers, recordUsages } from '../vouchers/vouchers.common';
 import type { CreateOrderInput, ListMyOrdersQuery } from './orders.schema';
 
 type Db = Prisma.TransactionClient;
@@ -29,10 +30,10 @@ const checkoutSelect = {
 } satisfies Prisma.CartItemSelect;
 
 /**
- * Đọc các món được chọn trong giỏ, kiểm tra còn mua được, tính tiền và gom theo shop.
+ * Đọc các món được chọn trong giỏ, kiểm tra còn mua được, tính tiền, gom theo shop và áp voucher.
  * Dùng cho cả xem trước và đặt hàng (khi đặt hàng thì chạy bên trong transaction).
  */
-async function buildCheckout(db: Db, id_user: number, cartItemIds: number[]) {
+async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], voucherCodes: string[], now = new Date()) {
   const rows = await db.cartItem.findMany({
     where: { id_cart_item: { in: cartItemIds }, id_user },
     orderBy: { id_cart_item: 'asc' },
@@ -81,15 +82,25 @@ async function buildCheckout(db: Db, id_user: number, cartItemIds: number[]) {
     group.commission_amount = group.commission_amount.add(commission_amount);
   }
 
-  const shops = [...groups.values()].map((g) => ({
+  // Áp voucher: giảm của shop (người bán chịu) và phần voucher sàn chia về từng đơn con (sàn chịu)
+  const vouchers = await loadVouchers(db, id_user, voucherCodes, now);
+  const applied = applyVouchers([...groups.values()], vouchers);
+
+  const shops = applied.groups.map((g) => ({
     ...g,
-    seller_amount: g.items_total.sub(g.shop_discount).sub(g.commission_amount),
+    seller_amount: g.items_total.sub(g.shop_discount).sub(g.commission_amount), // voucher sàn không trừ vào người bán
     total: subOrderTotal(g),
   }));
   const items_total = sum(shops.map((g) => g.items_total));
   const shipping_fee_total = sum(shops.map((g) => g.shipping_fee));
-  const discount_total = sum(shops.map((g) => g.shop_discount)); // voucher: làm ở nhánh voucher
-  return { shops, items_total, shipping_fee_total, discount_total, grand_total: items_total.add(shipping_fee_total).sub(discount_total) };
+  const shop_discount_total = sum(shops.map((g) => g.shop_discount));
+  const platform_discount = sum(shops.map((g) => g.platform_discount));
+  const discount_total = shop_discount_total.add(platform_discount);
+  return {
+    shops, vouchers, platform_voucher: applied.platform_voucher,
+    items_total, shipping_fee_total, shop_discount_total, platform_discount, discount_total,
+    grand_total: items_total.add(shipping_fee_total).sub(discount_total),
+  };
 }
 
 function newGroup(shop: { id_shop: number; shop_name: string; slug: string }, shipping_fee: Prisma.Decimal) {
@@ -103,7 +114,6 @@ function newGroup(shop: { id_shop: number; shop_name: string; slug: string }, sh
     }>,
     items_total: new Prisma.Decimal(0),
     shipping_fee,
-    shop_discount: new Prisma.Decimal(0),
     commission_amount: new Prisma.Decimal(0),
   };
 }
@@ -113,8 +123,8 @@ const sum = (values: Prisma.Decimal[]) => values.reduce((a, b) => a.add(b), new 
 // ---------------- Xem trước ----------------
 
 // POST /orders/preview: trang thanh toán hiển thị trước khi bấm "Đặt hàng" (không ghi gì vào CSDL)
-export async function preview(id_user: number, cartItemIds: number[]) {
-  const c = await buildCheckout(prisma, id_user, cartItemIds);
+export async function preview(id_user: number, cartItemIds: number[], voucherCodes: string[]) {
+  const c = await buildCheckout(prisma, id_user, cartItemIds, voucherCodes);
   return {
     shops: c.shops.map((g) => ({
       shop: g.shop,
@@ -125,11 +135,16 @@ export async function preview(id_user: number, cartItemIds: number[]) {
       })),
       items_total: g.items_total,
       shipping_fee: g.shipping_fee,
+      shop_voucher: g.shop_voucher,
       shop_discount: g.shop_discount,
+      platform_discount: g.platform_discount,
       total: g.total,
     })),
+    platform_voucher: c.platform_voucher,
     items_total: c.items_total,
     shipping_fee_total: c.shipping_fee_total,
+    shop_discount_total: c.shop_discount_total,
+    platform_discount: c.platform_discount,
     discount_total: c.discount_total,
     grand_total: c.grand_total,
   };
@@ -142,8 +157,10 @@ export async function preview(id_user: number, cartItemIds: number[]) {
  * 1. Đọc và kiểm tra lại các món (giá, trạng thái, tồn kho có thể đã đổi từ lúc xem trước)
  * 2. Xóa các món khỏi giỏ (đồng thời "giữ" chúng: hai request cùng đặt một giỏ thì chỉ một request xóa được)
  * 3. Trừ tồn kho có điều kiện, theo thứ tự id_sku tăng dần (tránh deadlock)
- * 4. Tạo đơn tổng, đơn con, dòng hàng (chụp lại tên, giá, hoa hồng)
- * Lỗi ở bất kỳ bước nào thì hủy toàn bộ: giỏ, tồn kho giữ nguyên, không có đơn nào được tạo.
+ * 4. Giữ lượt voucher có điều kiện (còn lượt, đang trong thời gian)
+ * 5. Tạo đơn tổng, đơn con, dòng hàng (chụp lại tên, giá, hoa hồng, tiền giảm)
+ * 6. Ghi người dùng đã dùng voucher (unique: mỗi người 1 lần)
+ * Lỗi ở bất kỳ bước nào thì hủy toàn bộ: giỏ, tồn kho, lượt voucher giữ nguyên, không có đơn nào được tạo.
  */
 export async function createOrder(id_user: number, input: CreateOrderInput) {
   const now = new Date();
@@ -151,7 +168,7 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
   const payment_expires_at = isCod ? null : new Date(now.getTime() + env.ORDER_PAYMENT_TIMEOUT_MINUTES * 60_000);
 
   const id_order = await prisma.$transaction(async (tx) => {
-    const checkout = await buildCheckout(tx, id_user, input.cart_item_ids);
+    const checkout = await buildCheckout(tx, id_user, input.cart_item_ids, input.voucher_codes, now);
 
     const removed = await tx.cartItem.deleteMany({ where: { id_cart_item: { in: input.cart_item_ids }, id_user } });
     if (removed.count !== input.cart_item_ids.length) {
@@ -168,6 +185,8 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
       if (count === 0) throw new AppError(422, 'INSUFFICIENT_STOCK', `${line.label} không đủ hàng`);
     }
 
+    await claimVouchers(tx, checkout.vouchers, now);
+
     const order_code = generateOrderCode(now);
     const order = await tx.order.create({
       data: {
@@ -183,6 +202,7 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
         shipping_fee_total: checkout.shipping_fee_total,
         discount_total: checkout.discount_total,
         grand_total: checkout.grand_total,
+        id_platform_voucher: checkout.platform_voucher?.id_voucher ?? null,
         sub_orders: {
           create: checkout.shops.map((g, index) => ({
             sub_order_code: `${order_code}-${index + 1}`,
@@ -191,6 +211,8 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
             items_total: g.items_total,
             shipping_fee: g.shipping_fee,
             shop_discount: g.shop_discount,
+            platform_discount: g.platform_discount,
+            id_shop_voucher: g.shop_voucher?.id_voucher ?? null,
             commission_amount: g.commission_amount,
             seller_amount: g.seller_amount,
             items: {
@@ -206,6 +228,8 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
       },
       select: { id_order: true },
     });
+
+    await recordUsages(tx, id_user, order.id_order, checkout.vouchers.map((v) => v.id_voucher));
     return order.id_order;
   }, { timeout: 15_000 });
 
@@ -223,7 +247,8 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
 // Đơn con nhìn từ phía người mua: không có hoa hồng, tiền người bán nhận
 const buyerSubOrderSelect = {
   id_sub_order: true, sub_order_code: true, status: true,
-  items_total: true, shipping_fee: true, shop_discount: true,
+  items_total: true, shipping_fee: true, shop_discount: true, platform_discount: true,
+  shop_voucher: { select: voucherSelect },
   cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
   shop: { select: shopSelect },
@@ -263,6 +288,7 @@ export async function getMine(id_user: number, id_order: number) {
       receiver_name: true, receiver_phone: true, shipping_address: true, note: true,
       payment_method: true, payment_status: true, payment_expires_at: true, paid_at: true,
       items_total: true, shipping_fee_total: true, discount_total: true, grand_total: true,
+      platform_voucher: { select: voucherSelect },
       created_at: true,
       sub_orders: { select: buyerSubOrderSelect, orderBy: { id_sub_order: 'asc' } },
     },

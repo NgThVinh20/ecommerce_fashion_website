@@ -4,6 +4,7 @@ import { adminCategoryRoutes } from '../modules/categories/admin/admin-categorie
 import { adminShopRoutes } from '../modules/shops/admin/admin-shops.routes';
 import { adminProductRoutes } from '../modules/products/admin/admin-products.routes';
 import { adminOrderRoutes } from '../modules/orders/admin/admin-orders.routes';
+import { adminVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 
 export const adminRoutes = Router();
 
@@ -14,3 +15,4 @@ adminRoutes.use('/categories', adminCategoryRoutes);
 adminRoutes.use('/shops', adminShopRoutes);
 adminRoutes.use('/products', adminProductRoutes);
 adminRoutes.use('/orders', adminOrderRoutes);
+adminRoutes.use('/vouchers', adminVoucherRoutes);

@@ -252,6 +252,7 @@ model Order {
 
   user       User       @relation(fields: [id_user], references: [id_user], onDelete: Restrict)
   sub_orders SubOrder[]
+  payments   Payment[]
 
   @@index([id_user, created_at])                 // "Đơn mua của tôi", mới nhất trước
   @@index([payment_status, payment_expires_at])  // tìm đơn quá hạn thanh toán
@@ -275,12 +276,16 @@ model SubOrder {
   delivered_at      DateTime?
   completed_at      DateTime?
   cancelled_at      DateTime?
+  refund_status        RefundStatus @default(NONE)  // hoàn tiền khi đơn con đã thanh toán bị hủy
+  refund_reject_reason String?      @db.VarChar(500) // admin từ chối hoàn tiền: lý do
+  refunded_at          DateTime?
   created_at        DateTime       @default(now())
   updated_at        DateTime       @updatedAt
 
   order Order          @relation(fields: [id_order], references: [id_order], onDelete: Restrict)
   shop  Shop           @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
-  items SubOrderItem[]
+  items   SubOrderItem[]
+  refunds Refund[]
 
   @@index([id_order])
   @@index([id_shop, status, created_at])  // người bán lọc đơn theo trạng thái
@@ -309,4 +314,79 @@ model SubOrderItem {
 
   @@index([id_sub_order])
   @@map("sub_order_items")
+}
+
+// ================= Thanh toán =================
+
+// Hoàn tiền cho đơn con đã thanh toán mà bị hủy
+enum RefundStatus {
+  NONE        // không cần hoàn
+  REQUESTED   // người mua hủy: chờ admin xét lý do
+  APPROVED    // đã duyệt (hoặc người bán / hệ thống hủy: tự duyệt), chờ gọi VNPay
+  PROCESSING  // đang gọi API hoàn tiền của VNPay
+  REFUNDED    // VNPay đã nhận lệnh hoàn tiền
+  FAILED      // VNPay từ chối hoặc lỗi mạng: admin thử lại được
+  REJECTED    // admin từ chối hoàn tiền
+}
+
+// Trạng thái một lần thanh toán
+enum PaymentTxnStatus {
+  PENDING  // đã tạo link, chờ VNPay báo kết quả
+  SUCCESS
+  FAILED
+}
+
+// bảng payments: mỗi lần người mua bấm "Thanh toán" là một bản ghi (một đơn có thể thử nhiều lần)
+model Payment {
+  id_payment         Int              @id @default(autoincrement())
+  id_order           Int
+  provider           PaymentMethod                          // VNPAY
+  txn_ref            String           @unique @db.VarChar(40) // vnp_TxnRef, vd DH261206A7K2QXP1
+  amount             Decimal          @db.Decimal(15, 0)     // tính ở server từ grand_total; CHECK > 0
+  status             PaymentTxnStatus @default(PENDING)
+  vnp_transaction_no String?          @db.VarChar(30)        // mã giao dịch phía VNPay
+  bank_code          String?          @db.VarChar(20)
+  response_code      String?          @db.VarChar(5)
+  vnp_create_date    String           @db.VarChar(14)        // vnp_CreateDate đã gửi (GMT+7), API hoàn tiền cần lại
+  pay_date           DateTime?
+  raw_ipn            Json?                                   // lưu nguyên dữ liệu IPN để đối soát
+  created_at         DateTime         @default(now())
+  updated_at         DateTime         @updatedAt
+
+  order   Order    @relation(fields: [id_order], references: [id_order], onDelete: Restrict)
+  refunds Refund[]
+
+  @@index([id_order])
+  @@map("payments")
+}
+
+// Trạng thái một lần gọi API hoàn tiền
+enum RefundTxnStatus {
+  PROCESSING
+  SUCCESS
+  FAILED
+}
+
+// bảng refunds: mỗi lần gọi API hoàn tiền VNPay là một bản ghi (nhật ký để đối soát)
+model Refund {
+  id_refund          Int             @id @default(autoincrement())
+  id_sub_order       Int
+  id_payment         Int                                    // giao dịch thanh toán được hoàn
+  amount             Decimal         @db.Decimal(15, 0)     // số tiền của đơn con; CHECK > 0
+  transaction_type   String          @db.VarChar(2)         // 02 hoàn toàn phần, 03 hoàn một phần
+  request_id         String          @unique @db.VarChar(32) // vnp_RequestId
+  status             RefundTxnStatus @default(PROCESSING)
+  created_by         String          @db.VarChar(50)        // system hoặc admin:<id_user>
+  response_code      String?         @db.VarChar(5)
+  message            String?         @db.VarChar(255)
+  vnp_transaction_no String?         @db.VarChar(30)
+  raw_response       Json?
+  created_at         DateTime        @default(now())
+  updated_at         DateTime        @updatedAt
+
+  sub_order SubOrder @relation(fields: [id_sub_order], references: [id_sub_order], onDelete: Restrict)
+  payment   Payment  @relation(fields: [id_payment], references: [id_payment], onDelete: Restrict)
+
+  @@index([id_sub_order])
+  @@map("refunds")
 }

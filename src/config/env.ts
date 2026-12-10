@@ -28,6 +28,13 @@ const envSchema = z.object({
   // Đặt hàng: thời hạn thanh toán đơn VNPAY (phút) và phí ship cố định mỗi đơn con (đồng)
   ORDER_PAYMENT_TIMEOUT_MINUTES: z.coerce.number().positive().default(15),
   SHIPPING_FEE: z.coerce.number().int().min(0).default(30000),
+
+  // VNPay sandbox (đăng ký tại sandbox.vnpayment.vn/devreg). Bỏ trống thì không tạo được link thanh toán.
+  VNP_TMN_CODE: z.string().optional(),
+  VNP_HASH_SECRET: z.string().optional(),
+  VNP_URL: z.string().url().default('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
+  VNP_RETURN_URL: z.string().url().default('http://localhost:3000/api/v1/payments/vnpay/return'),
+  VNP_API_URL: z.string().url().default('https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'), // API hoàn tiền
 });
 
 const parsed = envSchema.safeParse(process.env);

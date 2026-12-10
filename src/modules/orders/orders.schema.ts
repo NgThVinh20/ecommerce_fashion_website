@@ -50,6 +50,8 @@ export const listShopOrdersQuerySchema = z.object({
 // admin xem tất cả các danh sách trong hệ thống
 export const listAllOrdersQuerySchema = z.object({
   status: subOrderStatusField.optional(),
+  // lọc theo hoàn tiền, vd REQUESTED: yêu cầu chờ duyệt, FAILED: cần thử lại
+  refund_status: z.enum(['NONE', 'REQUESTED', 'APPROVED', 'PROCESSING', 'REFUNDED', 'FAILED', 'REJECTED']).optional(),
   q: z.string().trim().min(1).max(100).optional(), // mã đơn hoặc email người mua
   ...pagination,
 });
@@ -71,4 +73,4 @@ export const orderIdParamSchema = z.object({
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListMyOrdersQuery = z.infer<typeof listMyOrdersQuerySchema>;
 export type ListShopOrdersQuery = z.infer<typeof listShopOrdersQuerySchema>;
-export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;
+export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;

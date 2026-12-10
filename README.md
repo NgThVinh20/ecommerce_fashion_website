@@ -111,6 +111,7 @@ src/
 ├── lib/           Prisma, Redis, JWT, gửi email (mailer), mã OTP (otp), slug và chuỗi tìm kiếm, Cloudinary,
 │                  hàng đợi BullMQ (queue), chống gửi trùng yêu cầu (idempotency), VNPay: ký, kiểm chữ ký, hoàn tiền (vnpay),
 │                  đơn vị vận chuyển giả lập: mã vận đơn, ký webhook (shipping)
+├── docs/          Tài liệu API: openapi.ts (sinh OpenAPI từ Zod schema), docs.routes.ts (Swagger UI ở /api-docs)
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
 ├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
 │                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
@@ -137,6 +138,14 @@ Các nhóm route:
 - `/admin/...`: kiểm tra đăng nhập và quyền ADMIN một lần cho cả nhóm.
 - `/seller/...`: kiểm tra đăng nhập, quyền SELLER và shop đang ACTIVE; `id_shop` lấy từ server, không nhận từ client.
 - `/cart/...`, `/orders/...`: kiểm tra đăng nhập và quyền CUSTOMER hoặc SELLER; `id_user` lấy từ token, không nhận từ client.
+
+## Tài liệu API (Swagger)
+
+Chạy `yarn dev` rồi mở **http://localhost:3000/api-docs** (chỉ bật khi `NODE_ENV` khác `production`).
+
+- Đăng nhập bằng `POST /auth/login`, bấm **Authorize**, dán `accessToken` để gọi thử các API cần đăng nhập.
+- Tài liệu dạng JSON: `http://localhost:3000/api-docs/openapi.json` (import được vào Postman).
+- Body, query, tham số đường dẫn **sinh tự động từ Zod schema** dùng để kiểm tra dữ liệu (`z.toJSONSchema`), nên luôn khớp với code. Mô tả, quyền, mã lỗi hay gặp khai báo ở `src/docs/openapi.ts`; thêm API mới thì thêm một dòng vào đó.
 
 ## Định dạng lỗi
 

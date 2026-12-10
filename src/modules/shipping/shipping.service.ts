@@ -1,5 +1,5 @@
 // Nhận kết quả giao hàng từ đơn vị vận chuyển (webhook).
-// - DELIVERED: SHIPPING → DELIVERED, cộng lượt bán, hẹn giờ tự hoàn tất.
+// - DELIVERED: SHIPPING → DELIVERED, cộng lượt bán, cộng tiền tạm giữ cho người bán, hẹn giờ tự hoàn tất.
 // - FAILED: SHIPPING → RETURNED (hàng hoàn về shop): hoàn kho, trả voucher, đơn đã trả online thì tự hoàn tiền.
 // Đơn vị vận chuyển có thể gửi trùng hoặc gửi lại: mọi bước là cập nhật có điều kiện nên chỉ xử lý một lần.
 import { prisma } from '../../lib/prisma';
@@ -8,6 +8,7 @@ import { AppError } from '../../middlewares/errorHandler';
 import { returnSubOrder } from '../orders/orders.common';
 import { scheduleAutoComplete } from '../orders/order-complete.job';
 import { processApprovedRefunds } from '../payments/refunds.service';
+import { creditDelivered } from '../wallet/wallet.common';
 
 export async function handleWebhook(event: ShippingEvent, signature: string | undefined) {
   if (!verifyEvent(event, signature)) throw new AppError(401, 'INVALID_SIGNATURE', 'Sai chữ ký');
@@ -51,6 +52,8 @@ async function markDelivered(id_sub_order: number) {
         data: { sold_count: { increment: row._sum.quantity ?? 0 } },
       });
     }
+    // Tiền tạm giữ ghi khi giao thành công, cho cả COD và đơn đã trả online
+    await creditDelivered(tx, id_sub_order);
     return true;
   });
 

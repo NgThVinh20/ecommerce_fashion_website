@@ -7,6 +7,7 @@ import { generateTrackingCode } from '../../../lib/shipping';
 import { AppError } from '../../../middlewares/errorHandler';
 import { cancelSubOrders, itemSelect, subOrderTotal, voucherSelect } from '../orders.common';
 import { processApprovedRefunds } from '../../payments/refunds.service';
+import { moneyStatus } from '../../wallet/wallet.common';
 import type { ListShopOrdersQuery } from '../orders.schema';
 
 const sellerSubOrderSelect = {
@@ -28,7 +29,9 @@ const sellerSubOrderSelect = {
 } satisfies Prisma.SubOrderSelect;
 
 const visible = (shop: Shop): Prisma.SubOrderWhereInput => ({ id_shop: shop.id_shop, status: { not: 'PENDING_PAYMENT' } });
-const withTotal = <T extends Parameters<typeof subOrderTotal>[0]>(s: T) => ({ ...s, total: subOrderTotal(s) });
+// total: người mua trả cho đơn con; money_status: tiền của người bán (chưa giao / tạm giữ / khả dụng / không có)
+const withTotal = <T extends Parameters<typeof subOrderTotal>[0] & { status: SubOrderStatus }>(s: T) =>
+  ({ ...s, total: subOrderTotal(s), money_status: moneyStatus(s.status) });
 
 // GET /seller/orders: đơn chờ xác nhận xếp cũ nhất trước (xử lý theo thứ tự đặt), còn lại mới nhất trước
 export async function list(shop: Shop, query: ListShopOrdersQuery) {

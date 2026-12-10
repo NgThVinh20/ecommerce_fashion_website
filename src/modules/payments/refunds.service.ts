@@ -24,7 +24,7 @@ export async function processRefund(id_sub_order: number, createdBy: string) {
   const sub = await prisma.subOrder.findUniqueOrThrow({
     where: { id_sub_order },
     select: {
-      id_order: true, sub_order_code: true, items_total: true, shipping_fee: true, shop_discount: true,
+      id_order: true, sub_order_code: true, items_total: true, shipping_fee: true, shop_discount: true, platform_discount: true,
       order: {
         select: {
           payments: {

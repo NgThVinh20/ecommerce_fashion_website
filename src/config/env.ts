@@ -35,6 +35,10 @@ const envSchema = z.object({
   VNP_URL: z.string().url().default('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
   VNP_RETURN_URL: z.string().url().default('http://localhost:3000/api/v1/payments/vnpay/return'),
   VNP_API_URL: z.string().url().default('https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'), // API hoàn tiền
+
+  // Giao hàng (đơn vị vận chuyển giả lập): chuỗi bí mật ký webhook; số ngày chờ trước khi tự hoàn tất đơn đã giao
+  SHIPPING_WEBHOOK_SECRET: z.string().min(16, 'SHIPPING_WEBHOOK_SECRET tối thiểu 16 ký tự').optional(),
+  AUTO_COMPLETE_DAYS: z.coerce.number().positive().default(3),
 });
 
 const parsed = envSchema.safeParse(process.env);

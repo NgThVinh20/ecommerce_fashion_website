@@ -6,4 +6,5 @@ export const sellerOrderRoutes = Router();
 sellerOrderRoutes.get('/', shopOrderController.list);
 sellerOrderRoutes.get('/:id', shopOrderController.getDetail);
 sellerOrderRoutes.patch('/:id/confirm', shopOrderController.confirm);
+sellerOrderRoutes.patch('/:id/ship', shopOrderController.ship);       // giao cho đơn vị vận chuyển
 sellerOrderRoutes.patch('/:id/cancel', shopOrderController.cancel);

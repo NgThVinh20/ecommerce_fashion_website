@@ -12,4 +12,5 @@ orderRoutes.post('/', orderController.create);
 orderRoutes.get('/', orderController.listMine);
 orderRoutes.get('/:id', orderController.getMine);
 orderRoutes.patch('/sub-orders/:id/cancel', orderController.cancel);
+orderRoutes.patch('/sub-orders/:id/complete', orderController.complete); // "Đã nhận hàng"
 orderRoutes.post('/:id/payments/vnpay', paymentController.createVnpayUrl);

@@ -32,7 +32,7 @@ export async function list(query: ListAllOrdersQuery) {
         id_sub_order: true, sub_order_code: true, status: true,
         items_total: true, shipping_fee: true, shop_discount: true, platform_discount: true,
         commission_amount: true, seller_amount: true,
-        cancel_reason: true, cancelled_by: true, refund_status: true, created_at: true,
+        cancel_reason: true, cancelled_by: true, refund_status: true, tracking_code: true, created_at: true,
         shop: { select: shopSelect },
         order: { select: { id_order: true, order_code: true, payment_method: true, payment_status: true, user: { select: buyerSelect } } },
       },

@@ -21,7 +21,7 @@ values:
   - key: myEmail
     value: ''
   - key: myPassword
-    secret: true
+    value: ''
   - key: bankOtp
     value: ''
   - key: otherShopName

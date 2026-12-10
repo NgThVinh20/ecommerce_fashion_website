@@ -205,9 +205,9 @@ export async function recordUsages(tx: Db, id_user: number, id_order: number, vo
 // ---------------- Trả lượt khi hủy đơn ----------------
 
 /**
- * Trả lại lượt voucher cho các đơn con vừa bị hủy (gọi trong transaction hủy đơn, sau khi đã đổi trạng thái):
+ * Trả lại lượt voucher cho các đơn con vừa bị hủy hoặc giao thất bại (gọi trong transaction hủy đơn, sau khi đã đổi trạng thái):
  * - Voucher shop: trả khi đơn con dùng nó bị hủy.
- * - Voucher sàn: chỉ trả khi mọi đơn con của đơn tổng đều đã hủy.
+ * - Voucher sàn: chỉ trả khi mọi đơn con của đơn tổng đều đã hủy (hoặc giao thất bại, hàng hoàn về shop).
  * Thứ tự khóa: dòng voucher trước, dòng voucher_usages sau (cùng thứ tự với lúc đặt hàng), tránh deadlock.
  */
 export async function releaseVouchers(tx: Db, subOrderIds: number[]) {
@@ -225,7 +225,7 @@ export async function releaseVouchers(tx: Db, subOrderIds: number[]) {
     subs.filter((s) => s.order.id_platform_voucher).map((s) => [s.id_order, s.order] as const),
   );
   for (const [id_order, order] of ordersWithPlatform) {
-    const active = await tx.subOrder.count({ where: { id_order, status: { not: 'CANCELLED' } } });
+    const active = await tx.subOrder.count({ where: { id_order, status: { notIn: ['CANCELLED', 'RETURNED'] } } });
     if (active === 0) releases.push({ id_voucher: order.id_platform_voucher!, id_user: order.id_user, id_order });
   }
 

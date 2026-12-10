@@ -34,7 +34,7 @@ export const createOrderSchema = z.object({
 
 // Trạng thái đơn con dùng để lọc
 const subOrderStatusField = z.enum([
-  'PENDING_PAYMENT', 'PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'COMPLETED', 'CANCELLED',
+  'PENDING_PAYMENT', 'PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'RETURNED',
 ]);
 
 

@@ -36,6 +36,11 @@ export async function listMine(req: Request, res: Response) {
   res.json({ data: items, meta });
 }
 
+export async function complete(req: Request, res: Response) {
+  const { id } = orderIdParamSchema.parse(req.params);
+  res.json({ data: await orderService.completeByBuyer(req.user!.sub, id) });
+}
+
 export async function cancel(req: Request, res: Response) {
   const { id } = orderIdParamSchema.parse(req.params);
   const { reason } = buyerCancelSchema.parse(req.body ?? {});

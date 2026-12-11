@@ -115,7 +115,7 @@ src/
 ├── middlewares/   Xác thực, phân quyền, kiểm tra shop đang hoạt động, nhận file tải lên, xử lý lỗi
 ├── modules/       Mỗi mô-đun: routes, controller, service, schema. File ở gốc mô-đun là phần công khai;
 │                  thư mục con admin/ (quản trị) và shop/ (người bán; riêng shops/ dùng seller/) có route riêng
-│   ├── auth/        Đăng ký, đăng nhập, token, xác thực email
+│   ├── auth/        Đăng ký, đăng nhập, token, xác thực email, quên mật khẩu
 │   ├── categories/  Danh mục sàn (gốc: xem cây công khai; admin/: thêm, sửa, xóa) và danh mục shop (shop/)
 │   ├── shops/       Gốc: trang shop công khai; seller/: đăng ký, hồ sơ, đổi tên, đổi ngân hàng; admin/: duyệt, khóa
 │   ├── products/    Gốc: tìm kiếm, xem sản phẩm công khai; shop/: người bán quản lý sản phẩm, SKU, ảnh; admin/: kiểm duyệt
@@ -181,8 +181,12 @@ Tất cả có tiền tố `/api/v1`. Đường dẫn không tồn tại trả 4
 | POST | /auth/refresh | Công khai | Đổi refresh token lấy cặp token mới |
 | POST | /auth/logout | Công khai | Hủy refresh token |
 | GET | /auth/me | Đã đăng nhập | Thông tin tài khoản |
+| POST | /auth/password/forgot | Công khai | Quên mật khẩu: gửi mã OTP về email (`{ email }`), luôn trả cùng thông báo |
+| POST | /auth/password/reset | Công khai | Đặt lại mật khẩu (`{ email, otp, new_password }`), đăng xuất mọi thiết bị, gửi email thông báo |
 
 Mã OTP: 6 chữ số, hiệu lực 5 phút, sai tối đa 5 lần. Chưa xác thực email thì đăng nhập trả 403 `EMAIL_NOT_VERIFIED`.
+
+Đăng ký bắt buộc số điện thoại di động Việt Nam (10 số bắt đầu bằng 0, nhận cả `+84...` và tự đổi về `0...`). Mã OTP đặt lại mật khẩu tách riêng với mã xác thực email; tài khoản chưa xác thực email hoặc bị khóa không nhận được mã.
 
 ### Loại mặt hàng của sàn
 

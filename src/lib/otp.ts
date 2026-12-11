@@ -1,10 +1,10 @@
-// Mã OTP 6 số dùng chung cho nhiều mục đích (xác thực email, đổi tài khoản ngân hàng...).
+// Mã OTP 6 số dùng chung cho nhiều mục đích (xác thực email, đổi tài khoản ngân hàng, đặt lại mật khẩu).
 // Mỗi mục đích có bộ key Redis riêng, mã của mục đích này không dùng được cho mục đích khác.
 import crypto from 'crypto';
 import { redis } from './redis';
 import { AppError } from '../middlewares/errorHandler';
 
-export type OtpPurpose = 'email' | 'bank';
+export type OtpPurpose = 'email' | 'bank' | 'reset';
 
 export const OTP_TTL_SECONDS = 5 * 60;   // mã có hiệu lực 5 phút
 const RESEND_COOLDOWN_SECONDS = 60;       // mỗi phút chỉ được gửi 1 lần

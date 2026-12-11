@@ -44,7 +44,7 @@ const BUYER = 'CUSTOMER, SELLER';
 const groups: Group[] = [
   {
     tag: 'Xác thực', prefix: '/auth',
-    description: 'Đăng ký, xác thực email bằng OTP, đăng nhập, làm mới token',
+    description: 'Đăng ký, xác thực email bằng OTP, đăng nhập, làm mới token, quên mật khẩu',
     ops: {
       'post /register': { summary: 'Đăng ký tài khoản (tự gửi OTP về email)', body: auth.registerSchema, status: 201, errors: 'EMAIL_EXISTS (409)' },
       'post /email/send-otp': { summary: 'Gửi lại mã OTP xác thực email', body: auth.sendEmailOtpSchema, errors: 'OTP_TOO_FREQUENT (429)' },
@@ -53,6 +53,8 @@ const groups: Group[] = [
       'post /refresh': { summary: 'Đổi refresh token lấy cặp token mới (xoay vòng)', body: auth.refreshSchema },
       'post /logout': { summary: 'Đăng xuất (xóa refresh token)', body: auth.refreshSchema },
       'get /me': { summary: 'Thông tin tài khoản đang đăng nhập', roles: 'Mọi vai trò' },
+      'post /password/forgot': { summary: 'Quên mật khẩu: gửi mã OTP đặt lại mật khẩu về email (luôn trả cùng thông báo)', body: auth.forgotPasswordSchema, errors: 'OTP_TOO_FREQUENT (429)' },
+      'post /password/reset': { summary: 'Đặt lại mật khẩu bằng OTP, đăng xuất mọi thiết bị', body: auth.resetPasswordSchema, errors: 'OTP sai / hết hạn (422), OTP_TOO_MANY_ATTEMPTS (429)' },
     },
   },
   {

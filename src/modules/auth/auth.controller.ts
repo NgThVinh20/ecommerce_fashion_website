@@ -1,9 +1,11 @@
 import type { Request, Response } from 'express';
 import {
-  loginSchema, refreshSchema, registerSchema, sendEmailOtpSchema, verifyEmailOtpSchema,
+  forgotPasswordSchema, loginSchema, refreshSchema, registerSchema, resetPasswordSchema,
+  sendEmailOtpSchema, verifyEmailOtpSchema,
 } from './auth.schema';
 import * as authService from './auth.service';
 import * as otpService from './otp.service';
+import * as passwordService from './password.service';
 
 
 export async function register(req: Request, res: Response) {
@@ -42,4 +44,16 @@ export async function sendEmailOtp(req: Request, res: Response) {
 export async function verifyEmailOtp(req: Request, res: Response) {
   const { email, otp } = verifyEmailOtpSchema.parse(req.body);
   res.json({ data: await otpService.verifyEmailOtp(email, otp) });
+}
+
+// Quên mật khẩu: gửi mã OTP đặt lại mật khẩu (luôn trả cùng thông báo)
+export async function forgotPassword(req: Request, res: Response) {
+  const { email } = forgotPasswordSchema.parse(req.body);
+  res.json({ data: await passwordService.forgotPassword(email) });
+}
+
+// Đặt lại mật khẩu bằng mã OTP, đăng xuất mọi thiết bị
+export async function resetPassword(req: Request, res: Response) {
+  const input = resetPasswordSchema.parse(req.body);
+  res.json({ data: await passwordService.resetPassword(input) });
 }

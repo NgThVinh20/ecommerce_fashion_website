@@ -82,3 +82,21 @@ export async function refresh(refreshToken: string) {
 export async function logout(refreshToken: string) {
   await redis.del(rtKey(refreshToken));
 }
+
+/**
+ * Đăng xuất người dùng khỏi mọi thiết bị: xóa mọi refresh token của người đó (dùng sau khi đặt lại mật khẩu).
+ * Key chỉ chứa mã băm của token, giá trị là id_user → duyệt các key rt:* bằng SCAN (không chặn Redis như KEYS).
+ */
+export async function revokeAllRefreshTokens(id_user: number) {
+  let cursor = '0';
+  let revoked = 0;
+  do {
+    const [next, keys] = await redis.scan(cursor, 'MATCH', 'rt:*', 'COUNT', 500);
+    cursor = next;
+    if (keys.length === 0) continue;
+    const owners = await redis.mget(...keys);
+    const mine = keys.filter((_, i) => owners[i] === String(id_user));
+    if (mine.length > 0) revoked += await redis.del(...mine);
+  } while (cursor !== '0');
+  return revoked;
+}

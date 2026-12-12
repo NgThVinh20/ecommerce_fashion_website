@@ -58,10 +58,25 @@ Kiểm tra: mở http://localhost:3000/health
 | `yarn prisma migrate deploy` | Áp dụng các migration có sẵn (máy mới, server thật) |
 | `yarn prisma generate` | Sinh lại Prisma Client |
 | `yarn prisma db seed` | Tạo dữ liệu ban đầu (tài khoản admin) |
+| `yarn seed:demo` | Tạo dữ liệu mẫu để demo: 10 shop × 10 sản phẩm, voucher, 6 khách, 60 đơn, đánh giá (xem mục Dữ liệu mẫu) |
 | `yarn prisma studio` | Mở giao diện web xem dữ liệu |
 | `yarn prisma migrate reset` | ⚠️ Xóa sạch CSDL, chạy lại toàn bộ migration và seed |
 
 Quy tắc: chỉ thay đổi cấu trúc bảng qua `schema.prisma` và migration, không sửa trực tiếp trong CSDL.
+
+## Dữ liệu mẫu (demo)
+
+```
+yarn seed:demo
+```
+
+- Cần PostgreSQL, Redis đang chạy và `.env` đủ `CLOUDINARY_*`, `SHIPPING_WEBHOOK_SECRET`. Máy cần có mạng: ảnh lấy từ Unsplash (miễn phí theo Unsplash License) và tải lên Cloudinary vào thư mục `fashion/demo`.
+- Tạo 10 shop đã duyệt (mỗi shop 10 sản phẩm, voucher shop, danh mục shop, 3 sản phẩm nổi bật), 6 khách hàng và 60 đơn COD: 45 hoàn tất (kèm đánh giá), 5 chờ xác nhận, 4 đã xác nhận, 3 đang giao, 3 đã giao.
+- Đơn hàng đi qua đúng các hàm nghiệp vụ (giỏ, đặt hàng, shop xác nhận, giao, đơn vị vận chuyển báo đã giao, người mua xác nhận, đánh giá), nên tồn kho, lượt bán, ví người bán và điểm đánh giá khớp như dùng thật.
+- Loại mặt hàng: dùng lại loại cùng tên nếu đã có, chưa có thì tạo (hoa hồng 5%).
+- Tài khoản mẫu có email đuôi `@fmtlu.test`, mật khẩu chung `Demo@2026` (chỉ dùng để demo). Người bán: `seller-hamoc@fmtlu.test`... Khách: `khach-an@fmtlu.test`...
+- Chạy lại: xóa toàn bộ dữ liệu mẫu cũ (tài khoản `@fmtlu.test`, shop, sản phẩm, đơn của họ, ảnh trong `fashion/demo`) rồi tạo lại. Dữ liệu thật không bị đụng tới. Nếu tài khoản thật có đơn mua cùng lúc shop mẫu và shop thật, script dừng và báo mã đơn.
+- Dữ liệu nằm trong `prisma/demo/demo-data.ts`.
 
 ## Build và kiểm tra
 
@@ -132,7 +147,7 @@ src/
 │   └── vouchers/    Gốc: voucher shop (/seller/vouchers), voucher sàn (/admin/vouchers), xem công khai;
 │                    vouchers.common.ts: tính tiền giảm, dùng / trả lượt khi đặt và hủy đơn
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
-prisma/            schema.prisma, migrations, seed.ts
+prisma/            schema.prisma, migrations, seed.ts, seed-demo.ts + demo/ (dữ liệu mẫu)
 postman/           Bộ request kiểm thử API
 ```
 

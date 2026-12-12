@@ -127,6 +127,8 @@ src/
 │   ├── shipping/    Webhook của đơn vị vận chuyển (giả lập): giao thành công, giao thất bại
 │   ├── wallet/      Ví người bán: wallet.common.ts (sổ cái, ghi bút toán); shop/: số dư, lịch sử, rút tiền;
 │                    admin/: xử lý lệnh rút
+│   ├── reviews/     Đánh giá sản phẩm: người mua viết (đơn đã hoàn tất), công khai theo sản phẩm;
+│                    reviews.common.ts: tính lại điểm sản phẩm; admin/: ẩn / hiện đánh giá
 │   └── vouchers/    Gốc: voucher shop (/seller/vouchers), voucher sàn (/admin/vouchers), xem công khai;
 │                    vouchers.common.ts: tính tiền giảm, dùng / trả lượt khi đặt và hủy đơn
 └── routes/        Gom route: index (/api/v1), admin (/admin), seller (/seller)
@@ -206,9 +208,9 @@ Không thêm được loại con vào loại mặt hàng đang có sản phẩm,
 | POST | /shops | CUSTOMER | Đăng ký mở shop (thông tin shop, mã số thuế, tài khoản ngân hàng), trạng thái PENDING |
 | GET | /shops/info | Đã đăng nhập | Xem shop của mình, kể cả khi chưa duyệt (kèm lý do từ chối / khóa nếu có) |
 | PATCH | /shops/info | CUSTOMER | Sửa hồ sơ đăng ký khi đang chờ duyệt; nếu đang bị từ chối thì sửa xong tự gửi lại (về PENDING) |
-| GET | /shops/:slug | Công khai | Trang công khai của shop (chỉ shop ACTIVE, không lộ số dư, ngân hàng) |
+| GET | /shops/:slug | Công khai | Trang công khai của shop (chỉ shop ACTIVE, không lộ số dư, ngân hàng): logo, ảnh bìa, `stats` (số sản phẩm đang bán, tổng lượt bán, điểm đánh giá trung bình, số đánh giá) |
 | GET | /seller/shop | SELLER, shop ACTIVE | Xem shop đang quản lý |
-| PATCH | /seller/shop | SELLER, shop ACTIVE | Sửa mô tả, địa chỉ, số điện thoại; đổi tên shop tối đa 30 ngày/lần |
+| PATCH | /seller/shop | SELLER, shop ACTIVE | Sửa mô tả, địa chỉ, số điện thoại; đổi tên shop tối đa 30 ngày/lần. Gửi JSON, hoặc `multipart/form-data` khi kèm ảnh `logo`, `cover` (mỗi trường 1 ảnh, lưu Cloudinary thư mục `shops`) |
 | POST | /seller/shop/bank/otp | SELLER, shop ACTIVE | Gửi mã OTP về email để đổi tài khoản ngân hàng |
 | PATCH | /seller/shop/bank | SELLER, shop ACTIVE | Đổi tài khoản ngân hàng: cần mật khẩu + OTP, tối đa 30 ngày/lần, có email thông báo |
 
@@ -273,8 +275,9 @@ Cấm và gỡ cấm đều gửi email cho chủ shop.
 
 | Phương thức | Đường dẫn | Quyền | Chức năng |
 |---|---|---|---|
-| GET | /products?q=&category=&shop=&min_price=&max_price=&sort=&page=&limit= | Công khai | Tìm kiếm toàn sàn: tìm không dấu, lọc theo loại mặt hàng (gồm cả loại con), shop, khoảng giá; sắp xếp `newest` / `best_selling` / `price_asc` / `price_desc` |
-| GET | /products/:id | Công khai | Chi tiết sản phẩm: ảnh, thuộc tính, biến thể (kể cả biến thể ngừng bán, `is_active: false`), đường dẫn loại mặt hàng (`category.path`), thông tin shop |
+| GET | /products?q=&category=&shop=&min_price=&max_price=&min_rating=&sort=&page=&limit= | Công khai | Tìm kiếm toàn sàn: tìm không dấu, lọc theo loại mặt hàng (gồm cả loại con), shop, khoảng giá, điểm đánh giá tối thiểu (`min_rating` 1–5); sắp xếp `newest` / `best_selling` / `price_asc` / `price_desc`. Mỗi sản phẩm có `rating_avg`, `rating_count` |
+| GET | /products/:id | Công khai | Chi tiết sản phẩm: ảnh, thuộc tính, biến thể (kể cả biến thể ngừng bán, `is_active: false`), đường dẫn loại mặt hàng (`category.path`), thông tin shop (kèm logo), điểm đánh giá |
+| GET | /products/:id/reviews?rating=&has_images=&page=&limit= | Công khai | Đánh giá đang hiện của sản phẩm (mới nhất trước), tên người đánh giá được che (`N***h`); kèm `summary`: điểm trung bình, số đánh giá, số đánh giá theo từng mức sao, số đánh giá có ảnh |
 | GET | /shops/:slug/products?q=&category=&min_price=&max_price=&sort=&page=&limit= | Công khai | Tab "Tất cả sản phẩm" trên trang shop |
 | GET | /shops/:slug/products/featured | Công khai | Sản phẩm nổi bật của shop (tối đa 10, theo `featured_order`) |
 
@@ -481,3 +484,19 @@ Hủy đơn hoặc giao thất bại: chưa có bút toán nào (tiền chỉ gh
 - **Đổi tài khoản ngân hàng** khi đang có lệnh rút chờ chuyển khoản: 422 `WITHDRAWAL_PENDING`. Sau khi đổi, rút tiền bị khóa 24 giờ.
 - **Chống vượt hạn mức khi gửi nhiều lệnh cùng lúc:** lệnh rút khóa dòng shop trước (câu `UPDATE`), nên các lệnh của cùng một shop chạy lần lượt và phép cộng số đã rút trong ngày luôn đúng. CHECK trong CSDL: số dư không âm, bút toán khác 0, mỗi đơn con chỉ ghi mỗi loại bút toán một lần (unique).
 - Admin đánh dấu đã chuyển / từ chối: gửi email cho chủ shop.
+
+### Đánh giá sản phẩm
+
+| Phương thức | Đường dẫn | Quyền | Mô tả |
+|---|---|---|---|
+| POST | /reviews | CUSTOMER, SELLER | Viết đánh giá, `multipart/form-data`: `id_sub_order_item`, `rating` (1–5), `comment` (tối đa 1000 ký tự, không bắt buộc), `images` (tối đa 5 ảnh, Cloudinary thư mục `reviews`) |
+| GET | /reviews/pending | CUSTOMER, SELLER | Sản phẩm chờ đánh giá: dòng hàng thuộc đơn con đã hoàn tất, chưa đánh giá (mới hoàn tất trước) |
+| GET | /reviews/me | CUSTOMER, SELLER | Đánh giá của tôi, kể cả đánh giá bị ẩn (kèm lý do) |
+| GET | /admin/reviews?status=&rating=&q= | ADMIN | Mọi đánh giá, lọc trạng thái, số sao, tên sản phẩm |
+| PATCH | /admin/reviews/:id/hide | ADMIN | Ẩn đánh giá vi phạm `{ reason }` (5–500 ký tự) |
+| PATCH | /admin/reviews/:id/unhide | ADMIN | Hiện lại đánh giá đã ẩn |
+
+- **Điều kiện:** chỉ đánh giá được dòng hàng trong đơn của chính mình (không thì 404 `ORDER_ITEM_NOT_FOUND`) và đơn con đã hoàn tất (422 `ORDER_NOT_COMPLETED`). Mỗi dòng hàng một lần (409 `REVIEW_EXISTS`, unique `id_sub_order_item`). Không giới hạn thời gian. Kích cỡ, màu đã mua được chụp vào đánh giá.
+- **Điểm sản phẩm:** `products.rating_avg`, `rating_count` chỉ tính đánh giá đang hiện, được tính lại trong cùng transaction khi thêm / ẩn / hiện đánh giá. Dòng sản phẩm được khóa trước (`SELECT ... FOR UPDATE`) nên nhiều đánh giá cùng lúc vẫn ra điểm đúng.
+- **Admin ẩn / hiện:** cập nhật có điều kiện theo trạng thái cũ, hai admin bấm cùng lúc thì một người nhận 422 (`REVIEW_NOT_VISIBLE` / `REVIEW_NOT_HIDDEN`).
+- **CHECK trong CSDL:** số sao 1–5, tối đa 5 ảnh, ẩn thì phải có lý do; điểm trung bình 0–5, số đánh giá không âm.

@@ -8,6 +8,7 @@ import * as cart from '../modules/cart/cart.schema';
 import * as categories from '../modules/categories/categories.schema';
 import * as shopCategories from '../modules/categories/shop/shop-categories.schema';
 import * as orders from '../modules/orders/orders.schema';
+import * as reviews from '../modules/reviews/reviews.schema';
 import * as adminProducts from '../modules/products/admin/admin-products.schema';
 import * as products from '../modules/products/products.schema';
 import * as shopProducts from '../modules/products/shop/shop-products.schema';
@@ -27,7 +28,7 @@ type Op = {
   params?: AnyObject;                  // tham số trên đường dẫn (:id, :slug...)
   query?: AnyObject;
   body?: z.ZodType;                    // JSON
-  form?: { schema: AnyObject; files: string; multiple?: boolean }; // multipart/form-data: trường lồng nhau gửi dạng chuỗi JSON
+  form?: { schema: AnyObject; files: string | string[]; multiple?: boolean }; // multipart/form-data: trường lồng nhau gửi dạng chuỗi JSON; files là mảng = nhiều trường file, mỗi trường 1 ảnh
   idempotency?: boolean;               // bắt buộc header Idempotency-Key
   signature?: boolean;                 // header X-Signature (webhook đơn vị vận chuyển)
   status?: number;                     // mã thành công (mặc định 200)
@@ -69,14 +70,15 @@ const groups: Group[] = [
     description: 'Tìm kiếm, xem sản phẩm đang bán',
     ops: {
       'get /': { summary: 'Tìm kiếm, lọc, sắp xếp sản phẩm', query: products.searchProductsQuerySchema },
-      'get /:id': { summary: 'Chi tiết sản phẩm, kèm breadcrumb danh mục và các SKU', params: products.productIdParamSchema, errors: 'PRODUCT_NOT_FOUND (404)' },
+      'get /:id': { summary: 'Chi tiết sản phẩm, kèm breadcrumb danh mục, các SKU, điểm đánh giá', params: products.productIdParamSchema, errors: 'PRODUCT_NOT_FOUND (404)' },
+      'get /:id/reviews': { summary: 'Đánh giá đang hiện của sản phẩm (lọc số sao, có ảnh) kèm summary: điểm trung bình, số đánh giá theo từng mức sao', params: products.productIdParamSchema, query: reviews.productReviewsQuerySchema, errors: 'PRODUCT_NOT_FOUND (404)' },
     },
   },
   {
     tag: 'Shop (công khai)', prefix: '/shops',
     description: 'Trang shop, sản phẩm, danh mục shop, voucher shop',
     ops: {
-      'get /:slug': { summary: 'Trang shop', params: shops.slugParamSchema, errors: 'SHOP_NOT_FOUND (404)' },
+      'get /:slug': { summary: 'Trang shop: thông tin, logo, ảnh bìa, số sản phẩm, tổng lượt bán, điểm đánh giá', params: shops.slugParamSchema, errors: 'SHOP_NOT_FOUND (404)' },
       'get /:slug/products': { summary: 'Sản phẩm của shop (lọc theo danh mục shop)', params: products.shopSlugParamSchema, query: products.shopProductsQuerySchema },
       'get /:slug/products/featured': { summary: 'Sản phẩm nổi bật của shop', params: products.shopSlugParamSchema },
       'get /:slug/categories': { summary: 'Danh mục của shop', params: products.shopSlugParamSchema },
@@ -128,6 +130,15 @@ const groups: Group[] = [
     },
   },
   {
+    tag: 'Đánh giá (người mua)', prefix: '/reviews',
+    description: 'Đánh giá sản phẩm sau khi đơn con hoàn tất: mỗi dòng hàng 1 lần, kèm tối đa 5 ảnh',
+    ops: {
+      'post /': { summary: 'Viết đánh giá (1–5 sao, bình luận, tối đa 5 ảnh)', roles: BUYER, form: { schema: reviews.createReviewSchema, files: 'images', multiple: true }, status: 201, errors: 'ORDER_ITEM_NOT_FOUND (404), ORDER_NOT_COMPLETED (422), REVIEW_EXISTS (409)' },
+      'get /pending': { summary: 'Sản phẩm chờ đánh giá (đơn con đã hoàn tất, chưa đánh giá)', roles: BUYER, query: reviews.myReviewsQuerySchema },
+      'get /me': { summary: 'Đánh giá của tôi (kể cả bị ẩn, kèm lý do)', roles: BUYER, query: reviews.myReviewsQuerySchema },
+    },
+  },
+  {
     tag: 'VNPay', prefix: '/payments/vnpay',
     description: 'Máy chủ VNPay và trình duyệt gọi vào, không có token; an toàn nhờ kiểm chữ ký HMAC-SHA512',
     ops: {
@@ -154,7 +165,7 @@ const groups: Group[] = [
     description: 'Hồ sơ shop đang hoạt động, đổi tài khoản ngân hàng',
     ops: {
       'get /': { summary: 'Shop của tôi', roles: 'SELLER' },
-      'patch /': { summary: 'Sửa thông tin shop (đổi tên 30 ngày 1 lần)', roles: 'SELLER', body: sellerShops.updateShopSchema, errors: 'SHOP_NAME_EXISTS (409)' },
+      'patch /': { summary: 'Sửa thông tin shop (đổi tên 30 ngày 1 lần), kèm ảnh logo / ảnh bìa nếu có', description: 'Gửi JSON, hoặc multipart/form-data khi kèm ảnh (trường file "logo", "cover", mỗi trường 1 ảnh). Cần ít nhất một trường hoặc một ảnh.', roles: 'SELLER', form: { schema: sellerShops.updateShopSchema, files: ['logo', 'cover'] }, errors: 'SHOP_NAME_EXISTS (409), SHOP_RENAME_TOO_SOON (422)' },
       'post /bank/otp': { summary: 'Gửi OTP đổi tài khoản ngân hàng', roles: 'SELLER', errors: 'BANK_UPDATE_TOO_SOON, WITHDRAWAL_PENDING (422), OTP_TOO_FREQUENT (429)' },
       'patch /bank': { summary: 'Đổi tài khoản ngân hàng (OTP + mật khẩu; khóa rút tiền 24 giờ)', roles: 'SELLER', body: sellerShops.updateBankSchema, errors: 'INVALID_PASSWORD, WITHDRAWAL_PENDING (422)' },
     },
@@ -277,6 +288,15 @@ const groups: Group[] = [
       'patch /:id/reject': { summary: 'Từ chối (trả lại tiền và phí)', roles: 'ADMIN', params: wallet.withdrawalIdParamSchema, body: wallet.rejectWithdrawalSchema, errors: 'WITHDRAWAL_NOT_PENDING (422)' },
     },
   },
+  {
+    tag: 'Admin: đánh giá', prefix: '/admin/reviews',
+    description: 'Xem mọi đánh giá, ẩn đánh giá vi phạm (bắt buộc lý do), hiện lại',
+    ops: {
+      'get /': { summary: 'Danh sách đánh giá (lọc trạng thái, số sao, tên sản phẩm)', roles: 'ADMIN', query: reviews.adminListReviewsQuerySchema },
+      'patch /:id/hide': { summary: 'Ẩn đánh giá (tính lại điểm sản phẩm)', roles: 'ADMIN', params: reviews.reviewIdParamSchema, body: reviews.hideReviewSchema, errors: 'REVIEW_NOT_FOUND (404), REVIEW_NOT_VISIBLE (422)' },
+      'patch /:id/unhide': { summary: 'Hiện lại đánh giá đã ẩn', roles: 'ADMIN', params: reviews.reviewIdParamSchema, errors: 'REVIEW_NOT_FOUND (404), REVIEW_NOT_HIDDEN (422)' },
+    },
+  },
 ];
 
 // Người bán (/seller/vouchers) và admin (/admin/vouchers) dùng chung một bộ API, khác chủ sở hữu
@@ -334,9 +354,11 @@ function formSchema(form: NonNullable<Op['form']>) {
       ? { type: 'string', description: `Chuỗi JSON. Cấu trúc: ${JSON.stringify(s)}` }
       : s;
   }
-  properties[form.files] = form.multiple
-    ? { type: 'array', items: { type: 'string', format: 'binary' }, description: 'Ảnh JPG / PNG / WebP' }
-    : { type: 'string', format: 'binary', description: 'Ảnh JPG / PNG / WebP' };
+  for (const field of Array.isArray(form.files) ? form.files : [form.files]) {
+    properties[field] = form.multiple
+      ? { type: 'array', items: { type: 'string', format: 'binary' }, description: 'Ảnh JPG / PNG / WebP' }
+      : { type: 'string', format: 'binary', description: 'Ảnh JPG / PNG / WebP' };
+  }
   return { type: 'object', properties, required: json.required };
 }
 

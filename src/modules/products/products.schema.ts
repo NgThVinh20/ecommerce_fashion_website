@@ -14,6 +14,7 @@ const filterFields = {
   category: z.coerce.number().int().positive().optional(),   
   min_price: z.coerce.number().int().min(0).optional(),       
   max_price: z.coerce.number().int().min(0).optional(),
+  min_rating: z.coerce.number().int().min(1).max(5).optional(), // chỉ sản phẩm có điểm đánh giá từ mức này trở lên
   sort: productSortSchema,
   ...pagination,
 };

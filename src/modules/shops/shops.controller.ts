@@ -4,5 +4,5 @@ import * as shopService from './shops.service';
 
 export async function getBySlug(req: Request, res: Response) {
   const { slug } = slugParamSchema.parse(req.params);
-  res.json({ data: await shopService.getBySlug(slug) });
+  res.json({ data: await shopService.getProfile(slug) });
 }

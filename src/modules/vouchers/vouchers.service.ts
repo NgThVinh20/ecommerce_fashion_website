@@ -216,11 +216,17 @@ const publicSelect = {
   usage_limit: true, used_count: true, start_at: true, end_at: true,
 } satisfies Prisma.VoucherSelect;
 
-// Voucher đang diễn ra và còn lượt, sắp hết hạn xếp trước
-async function listAvailable(where: Prisma.VoucherWhereInput) {
+// Voucher đang diễn ra và còn lượt, sắp hết hạn xếp trước.
+// Có id_user thì bỏ các mã người đó đã dùng (mỗi người mỗi mã 1 lần), để không gợi ý mã bấm vào sẽ báo lỗi.
+async function listAvailable(where: Prisma.VoucherWhereInput, id_user?: number) {
   const now = new Date();
   const rows = await prisma.voucher.findMany({
-    where: { ...where, ...stateWhere('ONGOING', now), used_count: { lt: prisma.voucher.fields.usage_limit } },
+    where: {
+      ...where,
+      ...stateWhere('ONGOING', now),
+      used_count: { lt: prisma.voucher.fields.usage_limit },
+      ...(id_user ? { usages: { none: { id_user } } } : {}),
+    },
     orderBy: [{ end_at: 'asc' }, { id_voucher: 'asc' }],
     take: 50,
     select: publicSelect,
@@ -229,12 +235,12 @@ async function listAvailable(where: Prisma.VoucherWhereInput) {
 }
 
 // GET /vouchers: voucher sàn
-export function listPlatform() {
-  return listAvailable({ scope: 'PLATFORM' });
+export function listPlatform(id_user?: number) {
+  return listAvailable({ scope: 'PLATFORM' }, id_user);
 }
 
 // GET /shops/:slug/vouchers: voucher của shop (shop phải đang hoạt động)
-export async function listByShop(slug: string) {
+export async function listByShop(slug: string, id_user?: number) {
   const shop = await shopService.getBySlug(slug); // 404 SHOP_NOT_FOUND
-  return listAvailable({ scope: 'SHOP', id_shop: shop.id_shop });
+  return listAvailable({ scope: 'SHOP', id_shop: shop.id_shop }, id_user);
 }

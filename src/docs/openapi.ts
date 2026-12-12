@@ -82,14 +82,14 @@ const groups: Group[] = [
       'get /:slug/products': { summary: 'Sản phẩm của shop (lọc theo danh mục shop)', params: products.shopSlugParamSchema, query: products.shopProductsQuerySchema },
       'get /:slug/products/featured': { summary: 'Sản phẩm nổi bật của shop', params: products.shopSlugParamSchema },
       'get /:slug/categories': { summary: 'Danh mục của shop', params: products.shopSlugParamSchema },
-      'get /:slug/vouchers': { summary: 'Voucher shop đang diễn ra, còn lượt', params: products.shopSlugParamSchema },
+      'get /:slug/vouchers': { summary: 'Voucher shop đang diễn ra, còn lượt (gửi kèm token thì bỏ mã người đó đã dùng)', params: products.shopSlugParamSchema },
     },
   },
   {
     tag: 'Voucher (công khai)', prefix: '/vouchers',
     description: 'Voucher sàn đang diễn ra',
     ops: {
-      'get /': { summary: 'Voucher sàn đang diễn ra, còn lượt (sắp hết hạn trước)' },
+      'get /': { summary: 'Voucher sàn đang diễn ra, còn lượt, sắp hết hạn trước (gửi kèm token thì bỏ mã người đó đã dùng)' },
     },
   },
   {

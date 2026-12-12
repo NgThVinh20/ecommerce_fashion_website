@@ -26,10 +26,9 @@ export const registerShopSchema = z.object({
 })
 
 // Sau khi duyệt: sửa tên shop (30 ngày 1 lần), mô tả, địa chỉ, số điện thoại. Mã số thuế phải liên hệ admin.
-export const updateShopSchema = z
-  .object(shopInfo)
-  .partial()
-  .refine((d) => Object.keys(d).length > 0, 'Cần ít nhất một trường để cập nhật');
+// Sửa shop: gửi JSON, hoặc multipart/form-data khi kèm ảnh "logo", "cover".
+// Phải có ít nhất một trường hoặc một ảnh (controller kiểm tra vì ảnh nằm ngoài body).
+export const updateShopSchema = z.object(shopInfo).partial();
 
 // Đổi tài khoản ngân hàng: phải nhập lại mật khẩu và mã OTP gửi về email
 export const updateBankSchema = z.object({

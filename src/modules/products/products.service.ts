@@ -50,7 +50,7 @@ async function categoryPath(id_category: number) {
 //Điều kiện và trường trả về dùng chung 
 
 // Khách chỉ thấy sản phẩm đang hoạt động và còn ít nhất một biến thể đang bán
-const publicWhere: Prisma.ProductWhereInput = {
+export const publicWhere: Prisma.ProductWhereInput = {
   status: 'ACTIVE',
   min_price: { not: null },
   shop: { status: 'ACTIVE' },
@@ -61,16 +61,16 @@ const publicShopSelect = { id_shop: true, shop_name: true, slug: true } as const
 // Trường cho lưới sản phẩm (danh sách)
 const listSelect = {
   id_product: true, product_name: true, images: true, min_price: true, max_price: true,
-  sold_count: true, is_featured: true, created_at: true,
+  sold_count: true, is_featured: true, created_at: true, rating_avg: true, rating_count: true,
   shop: { select: publicShopSelect },
 } satisfies Prisma.ProductSelect;
 
 // Trường cho trang chi tiết
 const detailSelect = {
   id_product: true, product_name: true, description: true, attributes: true, images: true,
-  min_price: true, max_price: true, sold_count: true, created_at: true,
+  min_price: true, max_price: true, sold_count: true, created_at: true, rating_avg: true, rating_count: true,
   category: { select: { id_category: true, category_name: true } },
-  shop: { select: { ...publicShopSelect, description: true } },
+  shop: { select: { ...publicShopSelect, description: true, logo_url: true } },
   skus: {
     select: { id_sku: true, size: true, color: true, price: true, stock: true, image_url: true, is_active: true },
     orderBy: [{ color: 'asc' }, { size: 'asc' }],
@@ -89,7 +89,7 @@ const toListItem = ({ images, ...p }: { images: string[] } & Record<string, unkn
 
 // Xây điều kiện lọc từ query; dùng chung cho toàn sàn và trang shop
 async function buildWhere(query: ShopProductsQuery, id_shop?: number): Promise<Prisma.ProductWhereInput> {
-  const { q, category, min_price, max_price } = query;
+  const { q, category, min_price, max_price, min_rating } = query;
   return {
     ...publicWhere,
     ...(id_shop !== undefined && { id_shop }),
@@ -98,6 +98,8 @@ async function buildWhere(query: ShopProductsQuery, id_shop?: number): Promise<P
     // Khoảng giá của sản phẩm [min_price, max_price] giao với khoảng khách chọn
     ...(min_price !== undefined && { max_price: { gte: min_price } }),
     ...(max_price !== undefined && { min_price: { lte: max_price } }),
+    // Có ít nhất 1 đánh giá và điểm trung bình đạt mức yêu cầu
+    ...(min_rating !== undefined && { rating_count: { gt: 0 }, rating_avg: { gte: min_rating } }),
   };
 }
 // phân trang

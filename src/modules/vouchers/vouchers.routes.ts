@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { optionalAuth } from '../../middlewares/auth';
 import * as voucherController from './vouchers.controller';
 
 function manageRoutes(handlers: ReturnType<typeof voucherController.manageHandlers>) {
@@ -18,8 +19,8 @@ export const sellerVoucherRoutes = manageRoutes(voucherController.manageHandlers
 // /admin/vouchers: voucher sàn (đã qua requireAuth + ADMIN ở admin.routes.ts)
 export const adminVoucherRoutes = manageRoutes(voucherController.manageHandlers(voucherController.platformOwner));
 
-// /vouchers: voucher sàn đang diễn ra, ai cũng xem được
+// /vouchers: voucher sàn đang diễn ra, ai cũng xem được (đăng nhập thì bỏ mã mình đã dùng)
 export const publicVoucherRoutes = Router();
-publicVoucherRoutes.get('/', voucherController.listPlatform);
+publicVoucherRoutes.get('/', optionalAuth, voucherController.listPlatform);
 
 // công khai GET /shops/:slug/vouchers: gắn trong shops.routes.ts

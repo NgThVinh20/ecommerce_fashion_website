@@ -53,11 +53,11 @@ export function manageHandlers(ownerOf: OwnerOf) {
 
 // ---------------- Công khai ----------------
 
-export async function listPlatform(_req: Request, res: Response) {
-  res.json({ data: await voucherService.listPlatform() });
+export async function listPlatform(req: Request, res: Response) {
+  res.json({ data: await voucherService.listPlatform(req.user?.sub) });
 }
 
 export async function listByShop(req: Request, res: Response) {
   const { slug } = shopSlugParamSchema.parse(req.params);
-  res.json({ data: await voucherService.listByShop(slug) });
+  res.json({ data: await voucherService.listByShop(slug, req.user?.sub) });
 }

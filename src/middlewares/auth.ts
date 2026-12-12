@@ -44,6 +44,21 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+// Đọc token nếu có; không có hoặc token hỏng thì vẫn cho qua. Dùng cho API công khai muốn biết ai đang xem.
+export function optionalAuth(req: Request, res: Response, next: NextFunction) {
+  const [tokenType, token] = (req.headers.authorization ?? '').split(' ');
+
+  if (tokenType === 'Bearer' && token) {
+    try {
+      req.user = verifyAccessToken(token);
+    } catch {
+      // token hỏng hoặc hết hạn: coi như khách chưa đăng nhập
+    }
+  }
+
+  next();
+}
+
 export function requireRole(...allowedRoles: UserRole[]) {
   return function checkRole(
     req: Request,

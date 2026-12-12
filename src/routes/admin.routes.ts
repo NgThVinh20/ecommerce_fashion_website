@@ -6,6 +6,7 @@ import { adminProductRoutes } from '../modules/products/admin/admin-products.rou
 import { adminOrderRoutes } from '../modules/orders/admin/admin-orders.routes';
 import { adminVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 import { adminWithdrawalRoutes } from '../modules/wallet/admin/admin-withdrawals.routes';
+import { adminReviewRoutes } from '../modules/reviews/admin/admin-reviews.routes';
 
 export const adminRoutes = Router();
 
@@ -18,3 +19,4 @@ adminRoutes.use('/products', adminProductRoutes);
 adminRoutes.use('/orders', adminOrderRoutes);
 adminRoutes.use('/vouchers', adminVoucherRoutes);
 adminRoutes.use('/withdrawals', adminWithdrawalRoutes);
+adminRoutes.use('/reviews', adminReviewRoutes);

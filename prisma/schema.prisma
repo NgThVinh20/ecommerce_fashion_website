@@ -40,6 +40,7 @@ model User {
   cart          CartItem[]
   orders        Order[]
   voucher_usages VoucherUsage[]
+  reviews       Review[]
   @@map("users") // Tên bảng thật trong PostgreSQL
 }
 
@@ -72,6 +73,8 @@ model Shop {
   reject_reason       String?   @db.Text
   lock_reason         String?   @db.Text         // lý do admin khóa shop
   name_updated_at     DateTime?    
+  logo_url            String?   @db.VarChar(500) // ảnh đại diện shop (Cloudinary)
+  cover_url           String?   @db.VarChar(500) // ảnh bìa trang shop (Cloudinary)
   user User @relation(fields: [id_user], references: [id_user])
   products Product[]
   shop_categories ShopCategory[]
@@ -79,6 +82,7 @@ model Shop {
   vouchers   Voucher[]
   ledger_entries LedgerEntry[]
   withdrawals    Withdrawal[]
+  reviews        Review[]
 
   @@map("shops")
 }
@@ -124,6 +128,8 @@ model Product {
   sold_count     Int           @default(0)             // lượt bán (cộng khi đơn giao thành công)
   is_featured    Boolean       @default(false)         // sản phẩm nổi bật của shop
   featured_order Int?                                  // thứ tự hiển thị trong khối nổi bật
+  rating_avg     Decimal       @default(0) @db.Decimal(3, 2) // điểm đánh giá trung bình (chỉ tính đánh giá đang hiện)
+  rating_count   Int           @default(0)             // số đánh giá đang hiện
   created_at     DateTime      @default(now())
   updated_at     DateTime      @updatedAt
 
@@ -132,6 +138,7 @@ model Product {
   skus     Sku[]
   shop_categories ProductShopCategory[]
   order_items     SubOrderItem[]
+  reviews         Review[]
 
   @@index([id_shop, status])
   @@index([id_category, status])
@@ -327,6 +334,7 @@ model SubOrderItem {
   sub_order SubOrder @relation(fields: [id_sub_order], references: [id_sub_order], onDelete: Restrict)
   sku       Sku      @relation(fields: [id_sku], references: [id_sku], onDelete: Restrict)
   product   Product  @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
+  review    Review?
 
   @@index([id_sub_order])
   @@map("sub_order_items")
@@ -535,4 +543,41 @@ model Withdrawal {
   @@index([id_shop, created_at])  // hạn mức ngày, phí theo tháng, danh sách của shop
   @@index([status, created_at])   // admin lọc lệnh chờ chuyển khoản
   @@map("withdrawals")
+}
+
+// ============================== Đánh giá sản phẩm ==============================
+
+enum ReviewStatus {
+  VISIBLE // đang hiện
+  HIDDEN  // admin ẩn (vi phạm)
+}
+
+// Mỗi dòng hàng của đơn con đã hoàn tất được đánh giá 1 lần (unique id_sub_order_item)
+model Review {
+  id_review         Int          @id @default(autoincrement())
+  id_sub_order_item Int          @unique
+  id_product        Int
+  id_shop           Int
+  id_user           Int
+  rating            Int          @db.SmallInt          // 1–5 sao (CHECK)
+  comment           String?      @db.Text
+  images            String[]                           // tối đa 5 ảnh (CHECK)
+  size              String       @db.VarChar(20)       // biến thể đã mua (chụp từ dòng hàng)
+  color             String       @db.VarChar(50)
+  status            ReviewStatus @default(VISIBLE)
+  hidden_reason     String?      @db.Text              // lý do admin ẩn
+  hidden_at         DateTime?
+  created_at        DateTime     @default(now())
+  updated_at        DateTime     @updatedAt
+
+  item    SubOrderItem @relation(fields: [id_sub_order_item], references: [id_sub_order_item], onDelete: Restrict)
+  product Product      @relation(fields: [id_product], references: [id_product], onDelete: Restrict)
+  shop    Shop         @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  user    User         @relation(fields: [id_user], references: [id_user], onDelete: Restrict)
+
+  @@index([id_product, status, created_at])
+  @@index([id_shop, status])
+  @@index([id_user, created_at])
+  @@index([status, created_at])
+  @@map("reviews")
 }

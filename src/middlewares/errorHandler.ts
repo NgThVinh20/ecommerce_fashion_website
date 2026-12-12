@@ -53,7 +53,10 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     const map: Record<string, [string, string]> = {
       LIMIT_FILE_SIZE: ['FILE_TOO_LARGE', 'Mỗi ảnh tối đa 5 MB'],
       LIMIT_FILE_COUNT: ['TOO_MANY_FILES', 'Tối đa 9 ảnh mỗi lần tải lên'],
-      LIMIT_UNEXPECTED_FILE: ['INVALID_FIELD', 'Sai tên trường file (sản phẩm: "images", biến thể: "image")'],
+      LIMIT_UNEXPECTED_FILE: [
+        'INVALID_FIELD',
+        'Sai tên trường file hoặc gửi quá số ảnh (sản phẩm: "images" tối đa 9, biến thể: "image", đánh giá: "images" tối đa 5, shop: "logo", "cover")',
+      ],
     };
     const [code, message] = map[err.code] ?? ['UPLOAD_ERROR', 'Tải file lên không thành công'];
     return res.status(400).json({ error: { code, message } });

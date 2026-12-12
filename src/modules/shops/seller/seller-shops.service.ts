@@ -2,6 +2,7 @@
 import bcrypt from 'bcrypt';
 import type { Prisma, Shop } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
+import { deleteImages, uploadImages } from '../../../lib/cloudinary';
 import { slugify } from '../../../lib/slug';
 import { sendMail } from '../../../lib/mailer';
 import { consumeOtp, issueOtp } from '../../../lib/otp';
@@ -46,7 +47,11 @@ export async function getInfo(id_user: number) {
   return shop;
 }
 
-export async function update(shop: Shop, input: UpdateShopInput) {
+export async function update(
+  shop: Shop,
+  input: UpdateShopInput,
+  images: { logo?: Express.Multer.File; cover?: Express.Multer.File } = {},
+) {
   const { shop_name, ...rest } = input;
   const data: Prisma.ShopUpdateInput = rest;
 
@@ -58,7 +63,20 @@ export async function update(shop: Shop, input: UpdateShopInput) {
     data.shop_name = shop_name;
     data.name_updated_at = new Date(); // slug giữ nguyên để link cũ của shop không bị hỏng
   }
-  return prisma.shop.update({ where: { id_shop: shop.id_shop }, data });
+
+  // Kiểm tra xong mới tải ảnh; lưu lỗi thì xóa ảnh vừa tải.
+  // Ảnh cũ chưa xóa trên Cloudinary (cùng việc tồn đọng "dọn ảnh Cloudinary" của sản phẩm).
+  const files = [images.logo, images.cover].filter((f): f is Express.Multer.File => !!f);
+  const uploaded = files.length > 0 ? await uploadImages(files, 'shops') : [];
+  let i = 0;
+  if (images.logo) data.logo_url = uploaded[i++].url;
+  if (images.cover) data.cover_url = uploaded[i++].url;
+  try {
+    return await prisma.shop.update({ where: { id_shop: shop.id_shop }, data });
+  } catch (err) {
+    await deleteImages(uploaded.map((u) => u.public_id));
+    throw err;
+  }
 }
 
 // Sửa hồ sơ đăng ký (PATCH /shops/info) khi shop chưa được duyệt:

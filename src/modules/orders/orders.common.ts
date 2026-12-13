@@ -133,6 +133,14 @@ export const itemSelect = {
   unit_price: true, quantity: true, line_total: true,
 } satisfies Prisma.SubOrderItemSelect;
 
+// Thông tin vận chuyển chụp lúc đặt (người mua không cần thấy SĐT và địa chỉ lấy hàng)
+export const shippingInfoSelect = {
+  shipping_method_name: true, est_days_min: true, est_days_max: true,
+  parcel_weight_g: true, parcel_chargeable_g: true, parcel_length_cm: true, parcel_width_cm: true, parcel_height_cm: true,
+  goods_type: true,
+} satisfies Prisma.SubOrderSelect;
+export const pickupInfoSelect = { pickup_name: true, pickup_phone: true, pickup_address: true } satisfies Prisma.SubOrderSelect;
+
 export const shopSelect = { id_shop: true, shop_name: true, slug: true } satisfies Prisma.ShopSelect;
 
 // Số tiền người mua trả cho một đơn con (cũng là số tiền hoàn khi hủy đơn con đã thanh toán)
@@ -143,4 +151,4 @@ export function subOrderTotal(s: {
 }
 
 // Voucher hiển thị kèm đơn
-export const voucherSelect = { code: true, name: true } satisfies Prisma.VoucherSelect;
+export const voucherSelect = { code: true, name: true } satisfies Prisma.VoucherSelect;

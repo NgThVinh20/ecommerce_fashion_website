@@ -45,6 +45,15 @@ export const updateSkuSchema = z
   .partial();
 
 // ---------------- Sản phẩm ----------------
+// Thông tin đóng gói để tính phí vận chuyển (không gửi khi tạo thì dùng mặc định của hệ thống)
+const shippingFields = {
+  weight_g: z.coerce.number().int('Cân nặng là số nguyên (gram)').min(1, 'Cân nặng tối thiểu 1g').max(30_000, 'Cân nặng tối đa 30000g'),
+  length_cm: z.coerce.number().int().min(1, 'Chiều dài tối thiểu 1cm').max(150, 'Chiều dài tối đa 150cm'),
+  width_cm: z.coerce.number().int().min(1, 'Chiều rộng tối thiểu 1cm').max(150, 'Chiều rộng tối đa 150cm'),
+  height_cm: z.coerce.number().int().min(1, 'Chiều cao tối thiểu 1cm').max(150, 'Chiều cao tối đa 150cm'),
+  goods_type: z.enum(['NORMAL', 'FRAGILE', 'BULKY']),
+};
+
 const productFields = {
   product_name: z.string().trim().min(2).max(200),
   id_category: z.coerce.number().int().positive(),
@@ -55,6 +64,9 @@ const productFields = {
       .record(z.string().trim().min(1).max(50), z.string().trim().min(1).max(200))
       .refine((a) => Object.keys(a).length <= MAX_ATTRIBUTES, `Tối đa ${MAX_ATTRIBUTES} thuộc tính`),
   ).optional(),
+  ...Object.fromEntries(Object.entries(shippingFields).map(([k, v]) => [k, v.optional()])) as {
+    [K in keyof typeof shippingFields]: z.ZodOptional<(typeof shippingFields)[K]>;
+  },
 };
 
 // Tạo sản phẩm: các trường trên + skus (chuỗi JSON) + file ảnh ở trường "images" (1–9 ảnh)

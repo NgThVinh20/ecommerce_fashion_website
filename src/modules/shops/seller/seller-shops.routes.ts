@@ -20,5 +20,6 @@ sellerShopRoutes.patch(
   uploadImages.fields([{ name: 'logo', maxCount: 1 }, { name: 'cover', maxCount: 1 }]),
   shopController.updateSellerShop,
 );
+sellerShopRoutes.patch('/pickup', shopController.updatePickup);
 sellerShopRoutes.post('/bank/otp', shopController.sendBankOtp);
 sellerShopRoutes.patch('/bank', shopController.updateBank);

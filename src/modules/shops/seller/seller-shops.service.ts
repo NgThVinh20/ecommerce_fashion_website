@@ -9,7 +9,7 @@ import { consumeOtp, issueOtp } from '../../../lib/otp';
 import { deletePrivate } from '../../../lib/private-storage';
 import { AppError } from '../../../middlewares/errorHandler';
 import * as identity from '../shop-identity.service';
-import type { RegisterShopInput, UpdateApplicationInput, UpdateBankInput, UpdateShopInput } from './seller-shops.schema';
+import type { RegisterShopInput, UpdateApplicationInput, UpdateBankInput, UpdatePickupInput, UpdateShopInput } from './seller-shops.schema';
 
 const BANK_UPDATE_INTERVAL_DAYS = 30; 
 const SHOP_RENAME_INTERVAL_DAYS = 30; 
@@ -107,6 +107,14 @@ export async function update(
     await deleteImages(uploaded.map((u) => u.public_id));
     throw err;
   }
+}
+
+// PATCH /seller/shop/pickup: địa chỉ lấy hàng, áp dụng cho các đơn đặt từ lúc này (đơn cũ giữ địa chỉ đã chụp)
+export async function updatePickup(shop: Shop, input: UpdatePickupInput) {
+  return prisma.shop.update({
+    where: { id_shop: shop.id_shop },
+    data: { ...input, pickup_note: input.pickup_note || null },
+  });
 }
 
 // Sửa hồ sơ đăng ký (PATCH /shops/info) khi shop chưa được duyệt:

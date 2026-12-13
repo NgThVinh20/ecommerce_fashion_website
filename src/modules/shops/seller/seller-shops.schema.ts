@@ -35,6 +35,16 @@ export const registerShopSchema = z.object({
 export const updateShopSchema = z.object(shopInfo).partial();
 
 // Đổi tài khoản ngân hàng: phải nhập lại mật khẩu và mã OTP gửi về email
+// Địa chỉ lấy hàng: đơn vị vận chuyển đến đây lấy hàng. Chưa điền thì hệ thống dùng địa chỉ và SĐT của shop
+export const updatePickupSchema = z
+  .object({
+    pickup_contact_name: z.string().trim().min(2, 'Tên người liên hệ tối thiểu 2 ký tự').max(100),
+    pickup_phone: z.string().trim().regex(/^0\d{9,10}$/, 'Số điện thoại không hợp lệ'),
+    pickup_address: z.string().trim().min(10, 'Địa chỉ tối thiểu 10 ký tự').max(255),
+    pickup_province: z.enum(PROVINCES),
+    pickup_note: z.string().trim().max(255).nullish(),
+  });
+
 export const updateBankSchema = z.object({
   password: z.string().min(1),
   otp: z.string().trim().regex(/^\d{6}$/, 'Mã OTP gồm 6 chữ số'),
@@ -47,5 +57,6 @@ export const updateApplicationSchema = registerShopSchema.partial();
 
 export type RegisterShopInput = z.infer<typeof registerShopSchema>;
 export type UpdateShopInput = z.infer<typeof updateShopSchema>;
+export type UpdatePickupInput = z.infer<typeof updatePickupSchema>;
 export type UpdateBankInput = z.infer<typeof updateBankSchema>;
 export type UpdateApplicationInput = z.infer<typeof updateApplicationSchema>;

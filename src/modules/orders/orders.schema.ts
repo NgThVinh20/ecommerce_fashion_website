@@ -20,12 +20,14 @@ const cartItemIdsField = z
 export const previewOrderSchema = z.object({
   cart_item_ids: cartItemIdsField,
   voucher_codes: voucherCodesField, // 1 mã sàn + 1 mã mỗi shop, không bắt buộc
+  id_shipping_method: z.number().int().positive().optional(), // không gửi = phương thức mặc định
 });
 
 // POST /orders
 export const createOrderSchema = z.object({
   cart_item_ids: cartItemIdsField,
   voucher_codes: voucherCodesField,
+  id_shipping_method: z.number().int().positive().optional(), // không gửi = phương thức mặc định
   receiver_name: z.string().trim().min(2, 'Tên người nhận tối thiểu 2 ký tự').max(100),
   receiver_phone: z.string().trim().regex(/^0\d{9,10}$/, 'Số điện thoại không hợp lệ'),
   shipping_address: z.string().trim().min(10, 'Địa chỉ tối thiểu 10 ký tự').max(500),

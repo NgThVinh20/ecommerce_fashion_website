@@ -6,6 +6,7 @@
 import { Queue, Worker } from 'bullmq';
 import { prisma } from '../../lib/prisma';
 import { queueConnection } from '../../lib/queue';
+import { notifySubOrders } from './order-mail';
 import { cancelSubOrders } from './orders.common';
 
 const QUEUE_NAME = 'order-expiry';
@@ -28,7 +29,8 @@ export async function scheduleOrderExpiry(id_order: number, expiresAt: Date) {
 
 // Hủy một đơn nếu vẫn chưa thanh toán và đã quá hạn. Trả về true nếu đã hủy.
 export async function cancelExpiredOrder(id_order: number) {
-  return prisma.$transaction(async (tx) => {
+  let cancelledIds: number[] = [];
+  const done = await prisma.$transaction(async (tx) => {
     // Khóa dòng đơn tổng và kiểm tra trong cùng một câu lệnh: IPN báo tiền về đúng lúc này thì một bên chờ bên kia
     // (IPN xong trước → đơn đã PAID, không hủy; hủy xong trước → IPN thấy đơn con đã hủy, tự hoàn tiền).
     const now = new Date();
@@ -44,14 +46,17 @@ export async function cancelExpiredOrder(id_order: number) {
     });
     if (subs.length === 0) return false; // đã hủy trước đó
 
+    cancelledIds = subs.map((s) => s.id_sub_order);
     await cancelSubOrders(tx, {
-      ids: subs.map((s) => s.id_sub_order),
+      ids: cancelledIds,
       from: ['PENDING_PAYMENT'],
       by: 'SYSTEM',
       reason: 'Quá thời hạn thanh toán',
     });
     return true;
   });
+  if (done) notifySubOrders(cancelledIds, 'CANCELLED');
+  return done;
 }
 
 // Quét các đơn đã quá hạn mà chưa bị hủy (chạy khi server khởi động)

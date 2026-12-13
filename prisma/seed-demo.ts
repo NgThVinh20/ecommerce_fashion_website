@@ -203,6 +203,26 @@ async function ensureCategories() {
 
 // ---------------- Shop, sản phẩm, voucher ----------------
 
+// Thông số đóng gói theo loại mặt hàng (cân nặng gram, dài×rộng×cao cm, loại hàng)
+const PACKING: Partial<Record<CategoryKey, { w: number; l: number; wd: number; h: number; type?: 'FRAGILE' | 'BULKY' }>> = {
+  VAY: { w: 400, l: 30, wd: 25, h: 4 }, AO_NU: { w: 250, l: 28, wd: 22, h: 3 }, QUAN_NU: { w: 400, l: 30, wd: 25, h: 4 },
+  KHOAC_NU: { w: 800, l: 35, wd: 28, h: 8, type: 'BULKY' }, AO_THUN: { w: 250, l: 28, wd: 22, h: 3 },
+  SO_MI: { w: 300, l: 30, wd: 24, h: 3 }, QUAN_NAM: { w: 600, l: 32, wd: 26, h: 5 },
+  KHOAC_NAM: { w: 900, l: 36, wd: 28, h: 9, type: 'BULKY' }, HOODIE: { w: 700, l: 34, wd: 28, h: 7, type: 'BULKY' },
+  TUI: { w: 600, l: 32, wd: 25, h: 10, type: 'FRAGILE' }, DA_HOI: { w: 700, l: 35, wd: 28, h: 6 },
+};
+
+// Phương thức vận chuyển mặc định (giữ nguyên khi chạy lại; admin có thể sửa trong trang quản trị)
+async function ensureShippingMethods() {
+  const methods = [
+    { code: 'STANDARD', name: 'Giao tiêu chuẩn', description: 'Giao trong 3-5 ngày', base_fee: 22000, base_weight_g: 1000, extra_fee_per_500g: 5000,
+      fragile_surcharge: 5000, bulky_surcharge: 8000, max_weight_g: 20000, est_days_min: 3, est_days_max: 5, is_default: true, sort_order: 1 },
+    { code: 'EXPRESS', name: 'Giao nhanh', description: 'Giao trong 1-2 ngày', base_fee: 38000, base_weight_g: 1000, extra_fee_per_500g: 8000,
+      fragile_surcharge: 8000, bulky_surcharge: 12000, max_weight_g: 10000, est_days_min: 1, est_days_max: 2, is_default: false, sort_order: 2 },
+  ];
+  for (const m of methods) await prisma.shippingMethod.upsert({ where: { code: m.code }, update: {}, create: m });
+}
+
 async function createShops(categoryIds: Record<CategoryKey, number>, hash_password: string) {
   const now = Date.now();
   const result: { shop: Shop; products: number[] }[] = [];
@@ -225,6 +245,11 @@ async function createShops(categoryIds: Record<CategoryKey, number>, hash_passwo
         address: s.address, province: guessProvince(s.address), phone_number: s.phone, status: 'ACTIVE', tax_code: s.tax_code,
         bank_name: s.bank[0], bank_account_number: s.bank[1], bank_account_name: s.bank[2],
         logo_url, cover_url,
+        // Shop đầu tiên điền địa chỉ lấy hàng riêng (kho), các shop còn lại dùng địa chỉ shop
+        ...(si === 0 && {
+          pickup_contact_name: `Kho ${s.shop_name}`, pickup_phone: s.phone, pickup_address: s.address, pickup_province: guessProvince(s.address),
+          pickup_note: 'Giao giờ hành chính, gọi trước khi đến lấy hàng',
+        }),
         // Shop mẫu "tham gia" rải rác 2–8 tháng trước
         created_at: new Date(now - (60 + si * 20) * 86_400_000),
       },
@@ -283,6 +308,10 @@ async function createShops(categoryIds: Record<CategoryKey, number>, hash_passwo
             `Màu: ${p.colors.join(', ')}. Cỡ: ${p.sizes.join(', ')}.\n` +
             'Ảnh minh họa dùng cho mục đích demo đồ án.',
           attributes: { 'Chất liệu': p.material, 'Kiểu dáng': p.style },
+          ...(PACKING[p.category] && {
+            weight_g: PACKING[p.category]!.w, length_cm: PACKING[p.category]!.l, width_cm: PACKING[p.category]!.wd,
+            height_cm: PACKING[p.category]!.h, goods_type: PACKING[p.category]!.type ?? 'NORMAL',
+          }),
           images, min_price: Math.min(...prices), max_price: Math.max(...prices),
           is_featured: featured, featured_order: featured ? ++featuredOrder : null,
           created_at: new Date(now - daysAgo * 86_400_000 - randInt(0, 86_000) * 1000),
@@ -402,6 +431,7 @@ async function main() {
   await cleanup();
   await checkConflicts();
   const categoryIds = await ensureCategories();
+  await ensureShippingMethods();
   const hash_password = await bcrypt.hash(PASSWORD, 10);
   const shops = await createShops(categoryIds, hash_password);
   const buyers = await createBuyers(hash_password);

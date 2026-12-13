@@ -5,7 +5,8 @@ import type { Prisma, Shop, SubOrderStatus } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { generateTrackingCode } from '../../../lib/shipping';
 import { AppError } from '../../../middlewares/errorHandler';
-import { cancelSubOrders, itemSelect, subOrderTotal, voucherSelect } from '../orders.common';
+import { cancelSubOrders, itemSelect, pickupInfoSelect, shippingInfoSelect, subOrderTotal, voucherSelect } from '../orders.common';
+import { notifySubOrders } from '../order-mail';
 import { processApprovedRefunds } from '../../payments/refunds.service';
 import { moneyStatus } from '../../wallet/wallet.common';
 import type { ListShopOrdersQuery } from '../orders.schema';
@@ -18,6 +19,7 @@ const sellerSubOrderSelect = {
   cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
   tracking_code: true, returned_at: true, return_reason: true,
+  ...shippingInfoSelect, ...pickupInfoSelect,
   // Thông tin giao hàng cần để đóng gói; không lộ email, id tài khoản người mua
   order: {
     select: {
@@ -92,6 +94,7 @@ export async function ship(shop: Shop, id_sub_order: number) {
     data: { status: 'SHIPPING', shipped_at: new Date(), tracking_code: generateTrackingCode() },
   });
   if (count === 0) throw new AppError(409, 'ORDER_STATUS_CHANGED', 'Trạng thái đơn hàng vừa thay đổi, vui lòng tải lại');
+  notifySubOrders([id_sub_order], 'SHIPPED');
   return getDetail(shop, id_sub_order);
 }
 
@@ -107,5 +110,6 @@ export async function cancel(shop: Shop, id_sub_order: number, reason: string) {
     cancelSubOrders(tx, { ids: [id_sub_order], from: SELLER_CANCELLABLE, by: 'SELLER', reason }));
   // Đơn đã thanh toán: người bán hủy thì tự hoàn tiền cho người mua qua VNPay (không cần admin duyệt)
   await processApprovedRefunds({ id_sub_order });
+  notifySubOrders([id_sub_order], 'CANCELLED');
   return getDetail(shop, id_sub_order);
 }

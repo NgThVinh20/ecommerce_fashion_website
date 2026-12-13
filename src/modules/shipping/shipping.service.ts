@@ -5,6 +5,7 @@
 import { prisma } from '../../lib/prisma';
 import { type ShippingEvent, verifyEvent, WEBHOOK_MAX_AGE_MS } from '../../lib/shipping';
 import { AppError } from '../../middlewares/errorHandler';
+import { notifySubOrders } from '../orders/order-mail';
 import { returnSubOrder } from '../orders/orders.common';
 import { scheduleAutoComplete } from '../orders/order-complete.job';
 import { processApprovedRefunds } from '../payments/refunds.service';
@@ -58,6 +59,7 @@ async function markDelivered(id_sub_order: number) {
   });
 
   if (applied) {
+    notifySubOrders([id_sub_order], 'DELIVERED');
     // Lỗi Redis không làm hỏng việc giao hàng: server khởi động lại sẽ quét đơn quá thời gian chờ
     await scheduleAutoComplete(id_sub_order, deliveredAt).catch((err) =>
       console.error(`Hẹn giờ tự hoàn tất đơn con ${id_sub_order} lỗi:`, err.message));
@@ -69,6 +71,7 @@ async function markDelivered(id_sub_order: number) {
 async function markReturned(id_sub_order: number, reason: string) {
   const applied = await prisma.$transaction((tx) => returnSubOrder(tx, id_sub_order, reason));
   if (applied) {
+    notifySubOrders([id_sub_order], 'RETURNED');
     processApprovedRefunds({ id_sub_order }).catch((err) =>
       console.error(`Hoàn tiền đơn con ${id_sub_order} lỗi:`, err.message));
   }

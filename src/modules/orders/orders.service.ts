@@ -3,11 +3,14 @@ import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middlewares/errorHandler';
 import {
-  cancelSubOrders, completeSubOrder, generateOrderCode, itemSelect, shopSelect, subOrderTotal, voucherSelect,
+  cancelSubOrders, completeSubOrder, generateOrderCode, itemSelect, shippingInfoSelect, shopSelect, subOrderTotal, voucherSelect,
 } from './orders.common';
 import { scheduleOrderExpiry } from './order-expiry.job';
+import { buildParcel, calcShippingFee, overweightError } from '../../lib/shipping-fee';
+import type { Parcel } from '../../lib/shipping-fee';
 import { applyVouchers, claimVouchers, loadVouchers, recordUsages } from '../vouchers/vouchers.common';
 import type { CreateOrderInput, ListMyOrdersQuery } from './orders.schema';
+import { notifyOrderPlaced, notifySubOrders } from './order-mail';
 
 type Db = Prisma.TransactionClient;
 
@@ -23,8 +26,15 @@ const checkoutSelect = {
       product: {
         select: {
           id_product: true, product_name: true, images: true, status: true,
+          weight_g: true, length_cm: true, width_cm: true, height_cm: true, goods_type: true,
           category: { select: { commission_rate: true } },
-          shop: { select: { id_shop: true, id_user: true, shop_name: true, slug: true, status: true } },
+          shop: {
+            select: {
+              id_shop: true, id_user: true, shop_name: true, slug: true, status: true,
+              address: true, phone_number: true, province: true,
+              pickup_contact_name: true, pickup_phone: true, pickup_address: true, pickup_province: true,
+            },
+          },
         },
       },
     },
@@ -35,7 +45,9 @@ const checkoutSelect = {
  * Đọc các món được chọn trong giỏ, kiểm tra còn mua được, tính tiền, gom theo shop và áp voucher.
  * Dùng cho cả xem trước và đặt hàng (khi đặt hàng thì chạy bên trong transaction).
  */
-async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], voucherCodes: string[], now = new Date()) {
+async function buildCheckout(
+  db: Db, id_user: number, cartItemIds: number[], voucherCodes: string[], id_shipping_method?: number, now = new Date(),
+) {
   const rows = await db.cartItem.findMany({
     where: { id_cart_item: { in: cartItemIds }, id_user },
     orderBy: { id_cart_item: 'asc' },
@@ -45,7 +57,6 @@ async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], vou
     throw new AppError(404, 'CART_ITEM_NOT_FOUND', 'Có sản phẩm không còn trong giỏ hàng, vui lòng tải lại giỏ');
   }
 
-  const shippingFee = new Prisma.Decimal(env.SHIPPING_FEE);
   const groups = new Map<number, ReturnType<typeof newGroup>>();
 
   for (const { id_cart_item, quantity, sku } of rows) {
@@ -70,9 +81,13 @@ async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], vou
 
     let group = groups.get(shop.id_shop);
     if (!group) {
-      group = newGroup({ id_shop: shop.id_shop, shop_name: shop.shop_name, slug: shop.slug }, shippingFee);
+      group = newGroup({ id_shop: shop.id_shop, shop_name: shop.shop_name, slug: shop.slug }, pickupOf(shop));
       groups.set(shop.id_shop, group);
     }
+    group.parcel_items.push({
+      weight_g: product.weight_g, length_cm: product.length_cm, width_cm: product.width_cm,
+      height_cm: product.height_cm, goods_type: product.goods_type, quantity,
+    });
     group.items.push({
       id_cart_item, label,
       id_sku: sku.id_sku, id_product: product.id_product,
@@ -83,6 +98,9 @@ async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], vou
     group.items_total = group.items_total.add(line_total);
     group.commission_amount = group.commission_amount.add(commission_amount);
   }
+
+  // Phí vận chuyển: mỗi shop một kiện, tính theo phương thức khách chọn
+  const shipping = await resolveShipping(db, [...groups.values()], id_shipping_method);
 
   // Áp voucher: giảm của shop (người bán chịu) và phần voucher sàn chia về từng đơn con (sàn chịu)
   const vouchers = await loadVouchers(db, id_user, voucherCodes, now);
@@ -99,15 +117,35 @@ async function buildCheckout(db: Db, id_user: number, cartItemIds: number[], vou
   const platform_discount = sum(shops.map((g) => g.platform_discount));
   const discount_total = shop_discount_total.add(platform_discount);
   return {
-    shops, vouchers, platform_voucher: applied.platform_voucher,
+    shops, vouchers, platform_voucher: applied.platform_voucher, shipping,
     items_total, shipping_fee_total, shop_discount_total, platform_discount, discount_total,
     grand_total: items_total.add(shipping_fee_total).sub(discount_total),
   };
 }
 
-function newGroup(shop: { id_shop: number; shop_name: string; slug: string }, shipping_fee: Prisma.Decimal) {
+type PickupShop = {
+  shop_name: string; address: string; phone_number: string;
+  pickup_contact_name: string | null; pickup_phone: string | null; pickup_address: string | null; pickup_province: string | null;
+};
+
+// Nơi lấy hàng: ưu tiên địa chỉ lấy hàng shop đã điền, chưa điền thì dùng địa chỉ và SĐT của shop
+function pickupOf(s: PickupShop) {
+  const address = s.pickup_address ?? s.address;
+  return {
+    name: s.pickup_contact_name ?? s.shop_name,
+    phone: s.pickup_phone ?? s.phone_number,
+    address: s.pickup_province && !address.includes(s.pickup_province) ? `${address}, ${s.pickup_province}` : address,
+  };
+}
+
+function newGroup(shop: { id_shop: number; shop_name: string; slug: string }, pickup: ReturnType<typeof pickupOf>) {
   return {
     shop,
+    pickup,
+    parcel_items: [] as Array<Parameters<typeof buildParcel>[0][number]>,
+    parcel: null as Parcel | null,
+    shipping_fee: new Prisma.Decimal(0),
+    shipping_method: null as ShippingChoice | null,
     items: [] as Array<{
       id_cart_item: number; label: string; id_sku: number; id_product: number;
       product_name: string; sku_code: string; size: string; color: string; image_url: string | null;
@@ -115,8 +153,70 @@ function newGroup(shop: { id_shop: number; shop_name: string; slug: string }, sh
       commission_rate: Prisma.Decimal; commission_amount: Prisma.Decimal;
     }>,
     items_total: new Prisma.Decimal(0),
-    shipping_fee,
     commission_amount: new Prisma.Decimal(0),
+  };
+}
+
+type ShippingChoice = {
+  id_shipping_method: number | null; name: string; est_days_min: number | null; est_days_max: number | null;
+};
+
+/**
+ * Chọn phương thức (không gửi = mặc định) và tính phí cho từng shop, đồng thời tính phí của mọi phương thức
+ * đang bật để trang thanh toán so sánh. Chưa cấu hình phương thức nào thì dùng phí cố định SHIPPING_FEE.
+ */
+async function resolveShipping(db: Db, groups: Array<ReturnType<typeof newGroup>>, id_shipping_method?: number) {
+  for (const g of groups) g.parcel = buildParcel(g.parcel_items);
+
+  const methods = await db.shippingMethod.findMany({
+    where: { is_active: true }, orderBy: [{ sort_order: 'asc' }, { id_shipping_method: 'asc' }],
+  });
+  if (methods.length === 0) {
+    for (const g of groups) {
+      g.shipping_fee = new Prisma.Decimal(env.SHIPPING_FEE);
+      g.shipping_method = { id_shipping_method: null, name: 'Giao hàng tiêu chuẩn', est_days_min: null, est_days_max: null };
+    }
+    return { selected: null, options: [] };
+  }
+
+  const options = methods.map((m) => {
+    let total = new Prisma.Decimal(0);
+    let reason: string | null = null;
+    for (const g of groups) {
+      const fee = calcShippingFee(m, g.parcel!);
+      if (fee === null) {
+        reason = overweightError(g.shop.shop_name, g.parcel!, m).message;
+        break;
+      }
+      total = total.add(fee);
+    }
+    return { method: m, fee_total: reason ? null : total, available: !reason, reason };
+  });
+
+  // Không chọn: lấy phương thức mặc định; nếu mặc định không chở nổi kiện này thì lấy phương thức đầu tiên chở được
+  const usable = (m: (typeof methods)[number]) => options.find((o) => o.method === m)?.available;
+  const selected = id_shipping_method
+    ? methods.find((m) => m.id_shipping_method === id_shipping_method)
+    : [methods.find((m) => m.is_default), ...methods].find((m) => m && usable(m)) ?? methods.find((m) => m.is_default) ?? methods[0];
+  if (!selected) {
+    throw new AppError(422, 'SHIPPING_METHOD_NOT_AVAILABLE', 'Phương thức vận chuyển không tồn tại hoặc đã bị tắt');
+  }
+  for (const g of groups) {
+    const fee = calcShippingFee(selected, g.parcel!);
+    if (fee === null) throw overweightError(g.shop.shop_name, g.parcel!, selected);
+    g.shipping_fee = fee;
+    g.shipping_method = {
+      id_shipping_method: selected.id_shipping_method, name: selected.name,
+      est_days_min: selected.est_days_min, est_days_max: selected.est_days_max,
+    };
+  }
+  return {
+    selected: selected.id_shipping_method,
+    options: options.map((o) => ({
+      id_shipping_method: o.method.id_shipping_method, code: o.method.code, name: o.method.name,
+      description: o.method.description, est_days_min: o.method.est_days_min, est_days_max: o.method.est_days_max,
+      is_default: o.method.is_default, fee_total: o.fee_total, available: o.available, reason: o.reason,
+    })),
   };
 }
 
@@ -125,8 +225,8 @@ const sum = (values: Prisma.Decimal[]) => values.reduce((a, b) => a.add(b), new 
 // ---------------- Xem trước ----------------
 
 // POST /orders/preview: trang thanh toán hiển thị trước khi bấm "Đặt hàng" (không ghi gì vào CSDL)
-export async function preview(id_user: number, cartItemIds: number[], voucherCodes: string[]) {
-  const c = await buildCheckout(prisma, id_user, cartItemIds, voucherCodes);
+export async function preview(id_user: number, cartItemIds: number[], voucherCodes: string[], id_shipping_method?: number) {
+  const c = await buildCheckout(prisma, id_user, cartItemIds, voucherCodes, id_shipping_method);
   return {
     shops: c.shops.map((g) => ({
       shop: g.shop,
@@ -137,12 +237,23 @@ export async function preview(id_user: number, cartItemIds: number[], voucherCod
       })),
       items_total: g.items_total,
       shipping_fee: g.shipping_fee,
+      shipping: {
+        method: g.shipping_method,
+        pickup_address: g.pickup.address,
+        parcel: g.parcel && {
+          weight_g: g.parcel.weight_g, chargeable_g: g.parcel.chargeable_g,
+          length_cm: g.parcel.length_cm, width_cm: g.parcel.width_cm, height_cm: g.parcel.height_cm,
+          goods_type: g.parcel.goods_type,
+        },
+      },
       shop_voucher: g.shop_voucher,
       shop_discount: g.shop_discount,
       platform_discount: g.platform_discount,
       total: g.total,
     })),
     platform_voucher: c.platform_voucher,
+    shipping_methods: c.shipping.options,
+    selected_shipping_method: c.shipping.selected,
     items_total: c.items_total,
     shipping_fee_total: c.shipping_fee_total,
     shop_discount_total: c.shop_discount_total,
@@ -170,7 +281,7 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
   const payment_expires_at = isCod ? null : new Date(now.getTime() + env.ORDER_PAYMENT_TIMEOUT_MINUTES * 60_000);
 
   const id_order = await prisma.$transaction(async (tx) => {
-    const checkout = await buildCheckout(tx, id_user, input.cart_item_ids, input.voucher_codes, now);
+    const checkout = await buildCheckout(tx, id_user, input.cart_item_ids, input.voucher_codes, input.id_shipping_method, now);
 
     const removed = await tx.cartItem.deleteMany({ where: { id_cart_item: { in: input.cart_item_ids }, id_user } });
     if (removed.count !== input.cart_item_ids.length) {
@@ -212,6 +323,14 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
             status: isCod ? 'PENDING' : 'PENDING_PAYMENT',
             items_total: g.items_total,
             shipping_fee: g.shipping_fee,
+            id_shipping_method: g.shipping_method?.id_shipping_method ?? null,
+            shipping_method_name: g.shipping_method?.name ?? null,
+            est_days_min: g.shipping_method?.est_days_min ?? null,
+            est_days_max: g.shipping_method?.est_days_max ?? null,
+            pickup_name: g.pickup.name, pickup_phone: g.pickup.phone, pickup_address: g.pickup.address,
+            parcel_weight_g: g.parcel?.weight_g, parcel_chargeable_g: g.parcel?.chargeable_g,
+            parcel_length_cm: g.parcel?.length_cm, parcel_width_cm: g.parcel?.width_cm, parcel_height_cm: g.parcel?.height_cm,
+            goods_type: g.parcel?.goods_type,
             shop_discount: g.shop_discount,
             platform_discount: g.platform_discount,
             id_shop_voucher: g.shop_voucher?.id_voucher ?? null,
@@ -241,6 +360,7 @@ export async function createOrder(id_user: number, input: CreateOrderInput) {
     await scheduleOrderExpiry(id_order, payment_expires_at).catch((err) =>
       console.error(`Không hẹn giờ tự hủy được đơn ${id_order}:`, err.message));
   }
+  notifyOrderPlaced(id_order); // không chờ: gửi mail chậm không làm chậm đặt hàng
   return id_order;
 }
 
@@ -254,6 +374,7 @@ const buyerSubOrderSelect = {
   cancel_reason: true, cancelled_by: true, refund_status: true, refund_reject_reason: true, refunded_at: true,
   created_at: true, confirmed_at: true, shipped_at: true, delivered_at: true, completed_at: true, cancelled_at: true,
   tracking_code: true, returned_at: true, return_reason: true,
+  ...shippingInfoSelect,
   shop: { select: shopSelect },
   items: { select: itemSelect, orderBy: { id_sub_order_item: 'asc' } },
 } satisfies Prisma.SubOrderSelect;
@@ -305,8 +426,9 @@ export async function getMine(id_user: number, id_order: number) {
 /**
  * PATCH /orders/sub-orders/:id/cancel
  * - Đang chờ thanh toán (VNPAY): hủy cả đơn tổng, vì cả đơn chỉ có một lần thanh toán.
- * - Đang chờ xác nhận: hủy riêng đơn con đó. Đơn đã thanh toán: bắt buộc lý do, tạo yêu cầu hoàn tiền chờ admin duyệt.
- * - Người bán đã xác nhận trở đi: không tự hủy được (422).
+ * - Đang chờ xác nhận hoặc đã xác nhận (chưa giao cho đơn vị vận chuyển): hủy riêng đơn con đó.
+ *   Đơn đã thanh toán: bắt buộc lý do, tạo yêu cầu hoàn tiền chờ admin duyệt.
+ * - Đang giao trở đi: không tự hủy được (422).
  * Trả về chi tiết đơn tổng sau khi hủy.
  */
 export async function cancelByBuyer(id_user: number, id_sub_order: number, reason?: string) {
@@ -317,27 +439,31 @@ export async function cancelByBuyer(id_user: number, id_sub_order: number, reaso
   if (!sub) throw new AppError(404, 'ORDER_NOT_FOUND', 'Không tìm thấy đơn hàng');
 
   // Đơn đã thanh toán: hủy kèm yêu cầu hoàn tiền, admin xét lý do nên bắt buộc nhập
-  if (sub.status === 'PENDING' && sub.order.payment_status === 'PAID' && (reason ?? '').length < 5) {
+  if ((sub.status === 'PENDING' || sub.status === 'CONFIRMED') && sub.order.payment_status === 'PAID' && (reason ?? '').length < 5) {
     throw new AppError(400, 'REFUND_REASON_REQUIRED', 'Đơn đã thanh toán: vui lòng nhập lý do hủy (tối thiểu 5 ký tự) để được xét hoàn tiền');
   }
 
+  let cancelledIds: number[] = [id_sub_order];
   if (sub.status === 'PENDING_PAYMENT') {
     await prisma.$transaction(async (tx) => {
       const siblings = await tx.subOrder.findMany({
         where: { id_order: sub.id_order, status: 'PENDING_PAYMENT' },
         select: { id_sub_order: true },
       });
+      cancelledIds = siblings.map((s) => s.id_sub_order);
       await cancelSubOrders(tx, {
-        ids: siblings.map((s) => s.id_sub_order), from: ['PENDING_PAYMENT'], by: 'BUYER', reason,
+        ids: cancelledIds, from: ['PENDING_PAYMENT'], by: 'BUYER', reason,
       });
     });
-  } else if (sub.status === 'PENDING') {
+  } else if (sub.status === 'PENDING' || sub.status === 'CONFIRMED') {
+    // from có cả hai trạng thái: shop vừa xác nhận cùng lúc người mua bấm hủy vẫn hủy được
     await prisma.$transaction((tx) =>
-      cancelSubOrders(tx, { ids: [id_sub_order], from: ['PENDING'], by: 'BUYER', reason }));
+      cancelSubOrders(tx, { ids: [id_sub_order], from: ['PENDING', 'CONFIRMED'], by: 'BUYER', reason }));
   } else {
-    throw new AppError(422, 'ORDER_NOT_CANCELLABLE', 'Chỉ hủy được đơn đang chờ thanh toán hoặc chờ xác nhận');
+    throw new AppError(422, 'ORDER_NOT_CANCELLABLE', 'Chỉ hủy được đơn chưa giao cho đơn vị vận chuyển (chờ thanh toán, chờ xác nhận hoặc đã xác nhận)');
   }
 
+  notifySubOrders(cancelledIds, 'CANCELLED');
   return getMine(id_user, sub.id_order);
 }
 

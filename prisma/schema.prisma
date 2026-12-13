@@ -76,6 +76,12 @@ model Shop {
   name_updated_at     DateTime?    
   logo_url            String?   @db.VarChar(500) // ảnh đại diện shop (Cloudinary)
   cover_url           String?   @db.VarChar(500) // ảnh bìa trang shop (Cloudinary)
+  // Địa chỉ lấy hàng: đơn vị vận chuyển đến đây lấy hàng. Chưa điền thì dùng địa chỉ và SĐT của shop
+  pickup_contact_name String?   @db.VarChar(100)
+  pickup_phone        String?   @db.VarChar(15)
+  pickup_address      String?   @db.VarChar(255)
+  pickup_province     String?   @db.VarChar(50)
+  pickup_note         String?   @db.VarChar(255)
   user User @relation(fields: [id_user], references: [id_user])
   products Product[]
   shop_categories ShopCategory[]
@@ -150,6 +156,12 @@ model Product {
   featured_order Int?                                  // thứ tự hiển thị trong khối nổi bật
   rating_avg     Decimal       @default(0) @db.Decimal(3, 2) // điểm đánh giá trung bình (chỉ tính đánh giá đang hiện)
   rating_count   Int           @default(0)             // số đánh giá đang hiện
+  // Thông tin vận chuyển của 1 sản phẩm (đóng gói)
+  weight_g       Int           @default(300)           // cân nặng (gram)
+  length_cm      Int           @default(25)            // dài (cm)
+  width_cm       Int           @default(20)            // rộng (cm)
+  height_cm      Int           @default(3)             // cao (cm)
+  goods_type     GoodsType     @default(NORMAL)        // loại hàng
   created_at     DateTime      @default(now())
   updated_at     DateTime      @updatedAt
 
@@ -165,6 +177,38 @@ model Product {
   @@index([status, created_at])
   @@index([sold_count])
   @@map("products")
+}
+
+// Loại hàng khi vận chuyển (ảnh hưởng phụ phí)
+enum GoodsType {
+  NORMAL   // hàng thường
+  FRAGILE  // dễ vỡ (phụ kiện, kính, đồ trang sức...)
+  BULKY    // cồng kềnh (áo khoác dày, vali, giày hộp lớn...)
+}
+
+// Phương thức vận chuyển do admin cấu hình: phí tính theo cân nặng tính phí của từng đơn con (mỗi shop một kiện)
+model ShippingMethod {
+  id_shipping_method Int      @id @default(autoincrement())
+  code               String   @unique @db.VarChar(30)   // vd STANDARD, EXPRESS
+  name               String   @db.VarChar(100)
+  description        String?  @db.VarChar(255)
+  base_fee           Decimal  @db.Decimal(15, 0)        // phí cho phần cân nặng đầu tiên (base_weight_g)
+  base_weight_g      Int      @default(1000)
+  extra_fee_per_500g Decimal  @default(0) @db.Decimal(15, 0) // phí cho mỗi 500g vượt mức (làm tròn lên)
+  fragile_surcharge  Decimal  @default(0) @db.Decimal(15, 0) // phụ phí khi kiện có hàng dễ vỡ
+  bulky_surcharge    Decimal  @default(0) @db.Decimal(15, 0) // phụ phí khi kiện có hàng cồng kềnh
+  max_weight_g       Int      @default(30000)           // cân nặng tính phí tối đa mỗi kiện
+  est_days_min       Int      @default(2) @db.SmallInt
+  est_days_max       Int      @default(4) @db.SmallInt
+  is_active          Boolean  @default(true)
+  is_default         Boolean  @default(false)
+  sort_order         Int      @default(0)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  sub_orders SubOrder[]
+
+  @@map("shipping_methods")
 }
 
 // bảng skus: biến thể theo size và màu
@@ -314,6 +358,20 @@ model SubOrder {
   completed_at      DateTime?
   cancelled_at      DateTime?
   tracking_code     String?        @unique @db.VarChar(20)  // mã vận đơn, sinh khi người bán giao cho đơn vị vận chuyển
+  // Thông tin vận chuyển chụp lúc đặt hàng (đổi cấu hình sau này không làm đổi đơn cũ)
+  id_shipping_method  Int?
+  shipping_method_name String?     @db.VarChar(100)
+  est_days_min        Int?         @db.SmallInt
+  est_days_max        Int?         @db.SmallInt
+  pickup_name         String?      @db.VarChar(100)   // nơi lấy hàng: tên người liên hệ, SĐT, địa chỉ của shop
+  pickup_phone        String?      @db.VarChar(15)
+  pickup_address      String?      @db.VarChar(300)
+  parcel_weight_g     Int?                            // tổng cân nặng thực
+  parcel_chargeable_g Int?                            // cân nặng tính phí = max(thực, quy đổi thể tích)
+  parcel_length_cm    Int?
+  parcel_width_cm     Int?
+  parcel_height_cm    Int?
+  goods_type          GoodsType?                      // loại hàng "nặng nhất" trong kiện: BULKY > FRAGILE > NORMAL
   returned_at       DateTime?                                // giao thất bại: lúc đơn vị vận chuyển báo
   return_reason     String?        @db.VarChar(500)          // giao thất bại: lý do đơn vị vận chuyển báo
   refund_status        RefundStatus @default(NONE)  // hoàn tiền khi đơn con đã thanh toán bị hủy
@@ -324,6 +382,7 @@ model SubOrder {
 
   order Order          @relation(fields: [id_order], references: [id_order], onDelete: Restrict)
   shop  Shop           @relation(fields: [id_shop], references: [id_shop], onDelete: Restrict)
+  shipping_method ShippingMethod? @relation(fields: [id_shipping_method], references: [id_shipping_method], onDelete: Restrict)
   items   SubOrderItem[]
   refunds Refund[]
   shop_voucher Voucher? @relation(fields: [id_shop_voucher], references: [id_voucher], onDelete: Restrict)

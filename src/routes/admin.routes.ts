@@ -7,6 +7,7 @@ import { adminOrderRoutes } from '../modules/orders/admin/admin-orders.routes';
 import { adminVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 import { adminWithdrawalRoutes } from '../modules/wallet/admin/admin-withdrawals.routes';
 import { adminReviewRoutes } from '../modules/reviews/admin/admin-reviews.routes';
+import { adminShippingMethodRoutes } from '../modules/shipping/admin-shipping-methods.routes';
 import { adminStatsRoutes } from '../modules/stats/stats.routes';
 
 export const adminRoutes = Router();
@@ -22,3 +23,4 @@ adminRoutes.use('/orders', adminOrderRoutes);
 adminRoutes.use('/vouchers', adminVoucherRoutes);
 adminRoutes.use('/withdrawals', adminWithdrawalRoutes);
 adminRoutes.use('/reviews', adminReviewRoutes);
+adminRoutes.use('/shipping-methods', adminShippingMethodRoutes);

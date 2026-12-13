@@ -1,7 +1,10 @@
 // Trang shop công khai: chỉ shop ACTIVE, chỉ trả các trường được phép (không lộ mã số thuế, ngân hàng, số dư).
+import type { Prisma } from '@prisma/client';
+import { shopTextWhere } from '../../lib/filters';
 import { PROVINCES } from '../../lib/provinces';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middlewares/errorHandler';
+import type { SearchShopsQuery } from './shops.schema';
 
 const publicShop = {
   id_shop: true, shop_name: true, slug: true, description: true, created_at: true,
@@ -42,6 +45,53 @@ export async function getProfile(slug: string) {
       rating_count: reviews._count._all,
     },
   };
+}
+
+/**
+ * Tìm shop đang hoạt động theo tên (không phân biệt hoa thường, gõ không dấu vẫn khớp) và tỉnh/thành.
+ * Mỗi shop kèm số sản phẩm đang bán và điểm đánh giá trung bình để hiện trên thẻ shop.
+ */
+export async function search(query: SearchShopsQuery) {
+  const { q, province, page, limit } = query;
+  const where: Prisma.ShopWhereInput = {
+    status: 'ACTIVE',
+    ...(province && { province }),
+    ...(q && shopTextWhere(q)),
+  };
+  const [rows, total] = await prisma.$transaction([
+    prisma.shop.findMany({
+      where,
+      orderBy: [{ shop_name: 'asc' }, { id_shop: 'asc' }],
+      skip: (page - 1) * limit,
+      take: limit,
+      select: { id_shop: true, shop_name: true, slug: true, description: true, logo_url: true, province: true, created_at: true },
+    }),
+    prisma.shop.count({ where }),
+  ]);
+
+  const ids = rows.map((s) => s.id_shop);
+  const [products, ratings] = await Promise.all([
+    prisma.product.groupBy({
+      by: ['id_shop'],
+      where: { id_shop: { in: ids }, status: 'ACTIVE', min_price: { not: null } },
+      _count: { _all: true },
+      _sum: { sold_count: true },
+    }),
+    prisma.review.groupBy({ by: ['id_shop'], where: { id_shop: { in: ids }, status: 'VISIBLE' }, _count: { _all: true }, _avg: { rating: true } }),
+  ]);
+  const pMap = new Map(products.map((p) => [p.id_shop, p]));
+  const rMap = new Map(ratings.map((r) => [r.id_shop, r]));
+
+  const items = rows.map((s) => ({
+    ...s,
+    stats: {
+      product_count: pMap.get(s.id_shop)?._count._all ?? 0,
+      total_sold: pMap.get(s.id_shop)?._sum.sold_count ?? 0,
+      rating_avg: Math.round((rMap.get(s.id_shop)?._avg.rating ?? 0) * 100) / 100,
+      rating_count: rMap.get(s.id_shop)?._count._all ?? 0,
+    },
+  }));
+  return { items, meta: { page, limit, total, total_pages: Math.ceil(total / limit) } };
 }
 
 /** Các tỉnh/thành kèm số shop đang hoạt động (cho bộ lọc của khách và form đăng ký shop). */

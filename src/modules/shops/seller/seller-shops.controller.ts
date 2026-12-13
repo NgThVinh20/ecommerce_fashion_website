@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { AppError } from '../../../middlewares/errorHandler';
 import {
-  registerShopSchema, updateApplicationSchema, updateBankSchema, updateShopSchema,
+  registerShopSchema, updateApplicationSchema, updateBankSchema, updatePickupSchema, updateShopSchema,
 } from './seller-shops.schema';
 import * as shopService from './seller-shops.service';
 
@@ -36,6 +36,11 @@ export async function updateSellerShop(req: Request, res: Response) {
     throw new AppError(400, 'VALIDATION_ERROR', 'Cần ít nhất một trường hoặc một ảnh để cập nhật');
   }
   res.json({ data: await shopService.update(req.shop!, input, images) });
+}
+
+// Địa chỉ lấy hàng của shop (vận chuyển)
+export async function updatePickup(req: Request, res: Response) {
+  res.json({ data: await shopService.updatePickup(req.shop!, updatePickupSchema.parse(req.body)) });
 }
 
 // Gửi mã OTP về email để đổi tài khoản ngân hàng

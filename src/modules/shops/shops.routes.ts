@@ -9,6 +9,7 @@ import * as voucherController from '../vouchers/vouchers.controller';
 // /shops
 export const shopRoutes = Router();
 shopRoutes.use(shopApplicationRoutes);
+shopRoutes.get('/', shopController.search);                               // tìm shop theo tên, lọc theo tỉnh/thành
 shopRoutes.get('/provinces', shopController.listProvinces);               // tỉnh/thành kèm số shop (phải đứng trước /:slug)                                    
 shopRoutes.use('/:slug/products', shopProductRoutes);                     // sản phẩm công khai của shop
 

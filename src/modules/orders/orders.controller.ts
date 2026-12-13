@@ -8,8 +8,8 @@ import { readIdempotencyKey, runIdempotent } from '../../lib/idempotency';
 // req.user do requireAuth gắn; id_user luôn lấy từ token, không nhận từ client
 
 export async function preview(req: Request, res: Response) {
-  const { cart_item_ids, voucher_codes } = previewOrderSchema.parse(req.body);
-  res.json({ data: await orderService.preview(req.user!.sub, cart_item_ids, voucher_codes) });
+  const { cart_item_ids, voucher_codes, id_shipping_method } = previewOrderSchema.parse(req.body);
+  res.json({ data: await orderService.preview(req.user!.sub, cart_item_ids, voucher_codes, id_shipping_method) });
 }
 
 // Đặt hàng (Bước 7 sẽ thêm Idempotency-Key)

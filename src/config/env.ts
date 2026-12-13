@@ -45,6 +45,13 @@ const envSchema = z.object({
   WITHDRAWAL_DAILY_LIMIT: z.coerce.number().int().positive().default(50_000_000),
   WITHDRAWAL_MIN_AMOUNT: z.coerce.number().int().positive().default(50_000),
 
+  // Mã hóa CCCD (AES-256-GCM): khóa 32 byte dạng 64 ký tự hex. Tạo bằng lệnh:
+  //   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  // Mất khóa thì không giải mã lại được CCCD đã lưu; không đưa khóa lên git.
+  CCCD_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'CCCD_ENCRYPTION_KEY phải gồm đúng 64 ký tự hex (32 byte)'),
+  // Tùy chọn: lưu ảnh CCCD đã mã hóa vào thư mục trên máy thay vì Cloudinary (phát triển / kiểm thử không có mạng)
+  PRIVATE_STORAGE_DIR: z.string().optional(),
+
   // Giới hạn số request. Đặt RATE_LIMIT_ENABLED=false khi chạy Postman Runner hoặc kịch bản kiểm thử gọi dồn dập.
   RATE_LIMIT_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
   RATE_LIMIT_WRITE_PER_MINUTE: z.coerce.number().int().positive().default(60),     // mỗi người / IP, mọi API ghi

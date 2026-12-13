@@ -83,9 +83,27 @@ model Shop {
   ledger_entries LedgerEntry[]
   withdrawals    Withdrawal[]
   reviews        Review[]
+  identity       ShopIdentity?
 
   @@map("shops")
 }
+// Giấy tờ định danh (CCCD) của chủ shop: số và ảnh hai mặt đều đã mã hóa AES-256-GCM, ảnh lưu riêng tư trên Cloudinary
+model ShopIdentity {
+  id_shop         Int      @id
+  cccd_number_enc String   @db.Text            // số CCCD mã hóa (base64)
+  cccd_last4      String   @db.VarChar(4)      // 4 số cuối, để hiển thị số đã che cho người bán
+  front_public_id String   @db.VarChar(255)    // ảnh mặt trước đã mã hóa (Cloudinary, authenticated)
+  front_mime      String   @db.VarChar(20)
+  back_public_id  String   @db.VarChar(255)    // ảnh mặt sau đã mã hóa
+  back_mime       String   @db.VarChar(20)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  shop Shop @relation(fields: [id_shop], references: [id_shop], onDelete: Cascade)
+
+  @@map("shop_identities")
+}
+
 // bảng categories
 model Category {
   id_category          Int      @id @default(autoincrement())

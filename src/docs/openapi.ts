@@ -96,9 +96,9 @@ const groups: Group[] = [
     tag: 'Đăng ký mở shop', prefix: '/shops',
     description: 'Khách hàng đăng ký mở gian hàng, sửa hồ sơ khi chờ duyệt / bị từ chối',
     ops: {
-      'post /': { summary: 'Đăng ký mở shop (chờ admin duyệt)', roles: 'CUSTOMER', body: sellerShops.registerShopSchema, status: 201, errors: 'SHOP_EXISTS, SHOP_NAME_EXISTS (409)' },
-      'get /info': { summary: 'Hồ sơ shop của tôi (kèm lý do từ chối / khóa)', roles: 'Mọi vai trò' },
-      'patch /info': { summary: 'Sửa hồ sơ khi PENDING / REJECTED (REJECTED thì tự gửi lại)', roles: 'CUSTOMER', body: sellerShops.updateApplicationSchema, errors: 'SHOP_NOT_EDITABLE (422), SHOP_STATUS_CHANGED (409)' },
+      'post /': { summary: 'Đăng ký mở shop (chờ admin duyệt), kèm số CCCD và ảnh hai mặt', description: 'multipart/form-data. Số CCCD (12 số) và ảnh hai mặt (cccd_front, cccd_back) được mã hóa AES-256-GCM trước khi lưu; ảnh lưu riêng tư trên Cloudinary. Chỉ admin xem được bản giải mã.', roles: 'CUSTOMER', form: { schema: sellerShops.registerShopSchema, files: ['cccd_front', 'cccd_back'] }, status: 201, errors: 'SHOP_EXISTS, SHOP_NAME_EXISTS (409), INVALID_FILE_TYPE (400)' },
+      'get /info': { summary: 'Hồ sơ shop của tôi (kèm lý do từ chối / khóa, số CCCD đã che)', roles: 'Mọi vai trò' },
+      'patch /info': { summary: 'Sửa hồ sơ khi PENDING / REJECTED (REJECTED thì tự gửi lại), có thể đổi số CCCD / ảnh CCCD', description: 'Gửi JSON, hoặc multipart/form-data khi kèm ảnh CCCD (cccd_front, cccd_back). Cần ít nhất một trường hoặc một ảnh.', roles: 'CUSTOMER', form: { schema: sellerShops.updateApplicationSchema, files: ['cccd_front', 'cccd_back'] }, errors: 'SHOP_NOT_EDITABLE (422), SHOP_STATUS_CHANGED (409)' },
     },
   },
   {
@@ -245,7 +245,9 @@ const groups: Group[] = [
     description: 'Duyệt, từ chối, khóa, mở khóa shop (gửi email cho chủ shop)',
     ops: {
       'get /': { summary: 'Danh sách shop', roles: 'ADMIN', query: adminShops.listShopsQuerySchema },
-      'get /:id': { summary: 'Hồ sơ shop', roles: 'ADMIN', params: adminShops.shopIdParamSchema },
+      'get /:id': { summary: 'Hồ sơ shop (CCCD chỉ hiện số đã che)', roles: 'ADMIN', params: adminShops.shopIdParamSchema },
+      'get /:id/identity': { summary: 'Số CCCD đầy đủ của chủ shop (giải mã)', roles: 'ADMIN', params: adminShops.shopIdParamSchema, errors: 'IDENTITY_NOT_FOUND (404)' },
+      'get /:id/identity/:side': { summary: 'Ảnh CCCD đã giải mã, side = front hoặc back (trả nội dung ảnh)', roles: 'ADMIN', params: adminShops.shopIdParamSchema, errors: 'IDENTITY_NOT_FOUND (404)' },
       'patch /:id/approve': { summary: 'Duyệt shop (chủ shop thành SELLER)', roles: 'ADMIN', params: adminShops.shopIdParamSchema, errors: 'SHOP_NOT_PENDING (422)' },
       'patch /:id/reject': { summary: 'Từ chối (bắt buộc lý do)', roles: 'ADMIN', params: adminShops.shopIdParamSchema, body: adminShops.reasonSchema, errors: 'SHOP_NOT_PENDING (422)' },
       'patch /:id/lock': { summary: 'Khóa shop (bắt buộc lý do)', roles: 'ADMIN', params: adminShops.shopIdParamSchema, body: adminShops.reasonSchema, errors: 'SHOP_NOT_ACTIVE (422)' },

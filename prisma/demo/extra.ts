@@ -48,10 +48,14 @@ export const EXTRA_SHOPS = [
 const now = () => Date.now();
 const DAY = 86_400_000;
 
-/** Voucher sàn mẫu: hai voucher dùng được, một sắp hết lượt, một hết hạn, một chưa bắt đầu */
+/** Voucher sàn mẫu: bảy voucher đang dùng được (một cái sắp hết lượt), một hết hạn, một chưa bắt đầu */
 export const PLATFORM_VOUCHERS = [
   { code: 'FMTLU10', name: `Giảm 10% toàn sàn ${SAMPLE_MARK}`, type: 'PERCENT', value: 10, max: 50_000, min: 200_000, limit: 200, startDays: -3, endDays: 60 },
   { code: 'FMTLU30K', name: `Giảm 30k đơn từ 300k ${SAMPLE_MARK}`, type: 'FIXED', value: 30_000, max: null, min: 300_000, limit: 100, startDays: -3, endDays: 60 },
+  { code: 'NEWUSER15', name: `Giảm 15% cho khách mới ${SAMPLE_MARK}`, type: 'PERCENT', value: 15, max: 60_000, min: 150_000, limit: 500, startDays: -3, endDays: 90 },
+  { code: 'FMTLU50K', name: `Giảm 50k đơn từ 500k ${SAMPLE_MARK}`, type: 'FIXED', value: 50_000, max: null, min: 500_000, limit: 150, startDays: -3, endDays: 60 },
+  { code: 'CUOINAM20', name: `Ưu đãi cuối năm giảm 20% ${SAMPLE_MARK}`, type: 'PERCENT', value: 20, max: 100_000, min: 800_000, limit: 100, startDays: -2, endDays: 30 },
+  { code: 'FMTLU100K', name: `Giảm 100k đơn từ 1,5 triệu ${SAMPLE_MARK}`, type: 'FIXED', value: 100_000, max: null, min: 1_500_000, limit: 50, startDays: -3, endDays: 45 },
   { code: 'SAPHET5', name: `Flash sale chỉ 5 lượt ${SAMPLE_MARK}`, type: 'FIXED', value: 20_000, max: null, min: 100_000, limit: 5, startDays: -1, endDays: 14 },
   { code: 'HETHAN15', name: `Khuyến mãi tháng trước ${SAMPLE_MARK}`, type: 'PERCENT', value: 15, max: 60_000, min: 150_000, limit: 100, startDays: -40, endDays: -5 },
   { code: 'SAPDIENRA', name: `Khuyến mãi cuối năm ${SAMPLE_MARK}`, type: 'PERCENT', value: 20, max: 100_000, min: 300_000, limit: 100, startDays: 10, endDays: 40 },
@@ -138,6 +142,14 @@ async function createShopStates(ctx: ExtraContext) {
 // ---------------- Danh mục 3 cấp chưa có sản phẩm ----------------
 
 async function createExtraCategories(ctx: ExtraContext) {
+  // Loại "Phụ kiện > Giày dép" của bản mẫu cũ đã chuyển thành nhóm "Giày dép" riêng: dọn loại cũ nếu rỗng
+  const oldShoes = await prisma.category.findFirst({
+    where: { category_name: 'Giày dép', parent: { category_name: 'Phụ kiện', id_categories_parent: null } },
+    include: { _count: { select: { children: true, products: true } } },
+  });
+  if (oldShoes && oldShoes._count.children === 0 && oldShoes._count.products === 0) {
+    await prisma.category.delete({ where: { id_category: oldShoes.id_category } });
+  }
   const [rootName, midName, leaves] = EXTRA_CATEGORY_TREE;
   const root = (await prisma.category.findFirst({ where: { category_name: rootName, id_categories_parent: null } }))
     ?? (await prisma.category.create({ data: { category_name: rootName, level: 1, commission_rate: 6 } }));

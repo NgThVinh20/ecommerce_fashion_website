@@ -1,6 +1,7 @@
 // Dữ liệu tạo / sửa sản phẩm gửi dạng multipart/form-data (kèm file ảnh).
 // Form-data chỉ có chuỗi, nên: số gửi dạng chuỗi (server tự đổi), dữ liệu lồng nhau (skus, attributes, keep_images) gửi dạng chuỗi JSON.
 import { z } from 'zod';
+import { DATE_RANGE_MESSAGE, dateRangeFields, dateRangeValid } from '../../../lib/filters';
 
 const MAX_SKUS = 100;
 const MAX_ATTRIBUTES = 20;
@@ -119,13 +120,21 @@ export const skuIdParamSchema = z.object({
   skuId: z.coerce.number().int().positive(),
 });
 
-// GET /seller/products?status=&q=&page=&limit=
-export const listOwnProductsQuerySchema = z.object({
-  status: z.enum(['ACTIVE', 'HIDDEN', 'BANNED']).optional(),
-  q: z.string().trim().min(1).max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(20),
-});
+// GET /seller/products?status=&q=&category=&stock=&featured=&from=&to=&sort=&page=&limit=
+export const LOW_STOCK_MAX = 5; // "sắp hết hàng": có biến thể đang bán còn từ 1 đến ngần này sản phẩm
+export const listOwnProductsQuerySchema = z
+  .object({
+    status: z.enum(['ACTIVE', 'HIDDEN', 'BANNED']).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    category: z.coerce.number().int().positive().optional(), // gồm cả loại mặt hàng con
+    stock: z.enum(['IN_STOCK', 'LOW', 'OUT']).optional(),   // còn hàng / sắp hết / hết hàng (theo biến thể đang bán)
+    featured: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+    ...dateRangeFields, // ngày tạo sản phẩm: from / to (yyyy-mm-dd, giờ Việt Nam)
+    sort: z.enum(['newest', 'oldest', 'best_selling', 'price_asc', 'price_desc']).default('newest'),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(100).default(20),
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

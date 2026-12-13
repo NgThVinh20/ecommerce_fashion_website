@@ -1,6 +1,7 @@
 // Người bán quản lý sản phẩm và biến thể (SKU) của shop mình.
 // Mọi truy vấn đều lọc theo id_shop lấy từ req.shop: sản phẩm của shop khác coi như không tồn tại (404).
 import type { Prisma, Product, Shop } from '@prisma/client';
+import { dateRangeWhere } from '../../../lib/filters';
 import { prisma } from '../../../lib/prisma';
 import { toSearchText } from '../../../lib/slug';
 import { uploadImage, uploadImages, withImageCleanup, type UploadedImage } from '../../../lib/cloudinary';
@@ -9,6 +10,7 @@ import { AppError } from '../../../middlewares/errorHandler';
 import type {
   CreateProductInput, CreateSkuInput, FeaturedInput, ListOwnProductsQuery, UpdateProductInput, UpdateSkuInput,
 } from './shop-products.schema';
+import { LOW_STOCK_MAX } from './shop-products.schema';
 
 const MAX_FEATURED = 10; // tối đa 10 sản phẩm nổi bật mỗi shop
 
@@ -102,18 +104,48 @@ export async function create(shop: Shop, input: CreateProductInput, files: Files
   );
 }
 
+// Loại mặt hàng đã chọn và mọi loại con của nó
+async function categoryWithDescendants(id: number): Promise<number[]> {
+  const all = await prisma.category.findMany({ select: { id_category: true, id_categories_parent: true } });
+  const ids = [id];
+  for (let i = 0; i < ids.length; i++) {
+    for (const c of all) if (c.id_categories_parent === ids[i]) ids.push(c.id_category);
+  }
+  return ids;
+}
+
+// Tồn kho tính theo biến thể đang bán (is_active)
+function stockWhere(stock: NonNullable<ListOwnProductsQuery['stock']>): Prisma.ProductWhereInput {
+  if (stock === 'IN_STOCK') return { skus: { some: { is_active: true, stock: { gt: 0 } } } };
+  if (stock === 'LOW') return { skus: { some: { is_active: true, stock: { gte: 1, lte: LOW_STOCK_MAX } } } };
+  return { skus: { none: { is_active: true, stock: { gt: 0 } } } }; // hết hàng (kể cả chưa có biến thể nào đang bán)
+}
+
+const SORTS: Record<ListOwnProductsQuery['sort'], Prisma.ProductOrderByWithRelationInput[]> = {
+  newest: [{ created_at: 'desc' }, { id_product: 'desc' }],
+  oldest: [{ created_at: 'asc' }, { id_product: 'asc' }],
+  best_selling: [{ sold_count: 'desc' }, { id_product: 'desc' }],
+  price_asc: [{ min_price: { sort: 'asc', nulls: 'last' } }, { id_product: 'desc' }],
+  price_desc: [{ min_price: { sort: 'desc', nulls: 'last' } }, { id_product: 'desc' }],
+};
+
 export async function listOwn(shop: Shop, query: ListOwnProductsQuery) {
-  const { status, q, page, limit } = query;
+  const { status, q, category, stock, featured, from, to, sort, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
   const where: Prisma.ProductWhereInput = {
     id_shop: shop.id_shop,
     status: status ?? { not: 'DELETED' },
     ...(q && { search_name: { contains: toSearchText(q) } }),
+    ...(category && { id_category: { in: await categoryWithDescendants(category) } }),
+    ...(featured !== undefined && { is_featured: featured }),
+    ...(created_at && { created_at }),
+    ...(stock && stockWhere(stock)),
   };
 
   const [items, total] = await prisma.$transaction([
     prisma.product.findMany({
       where,
-      orderBy: { created_at: 'desc' },
+      orderBy: SORTS[sort],
       skip: (page - 1) * limit,
       take: limit,
       select: {

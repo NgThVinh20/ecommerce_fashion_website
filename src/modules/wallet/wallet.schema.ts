@@ -17,17 +17,23 @@ export const createWithdrawalSchema = z.object({
 });
 
 // GET /seller/wallet/transactions
-export const listTransactionsQuerySchema = z.object({
-  bucket: z.enum(['PENDING', 'AVAILABLE']).optional(),
-  type: z.enum(['ORDER_DELIVERED', 'ORDER_COMPLETED', 'WITHDRAWAL', 'WITHDRAWAL_FEE', 'WITHDRAWAL_REVERSAL', 'FEE_REVERSAL']).optional(),
-  ...pagination,
-});
+export const listTransactionsQuerySchema = z
+  .object({
+    bucket: z.enum(['PENDING', 'AVAILABLE']).optional(),
+    type: z.enum(['ORDER_DELIVERED', 'ORDER_COMPLETED', 'WITHDRAWAL', 'WITHDRAWAL_FEE', 'WITHDRAWAL_REVERSAL', 'FEE_REVERSAL']).optional(),
+    ...dateRangeFields, // ngày ghi bút toán: from / to (yyyy-mm-dd, giờ Việt Nam)
+    ...pagination,
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 // GET /seller/withdrawals
-export const listWithdrawalsQuerySchema = z.object({
-  status: withdrawalStatusField.optional(),
-  ...pagination,
-});
+export const listWithdrawalsQuerySchema = z
+  .object({
+    status: withdrawalStatusField.optional(),
+    ...dateRangeFields, // ngày tạo lệnh rút: from / to (yyyy-mm-dd, giờ Việt Nam)
+    ...pagination,
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 // GET /admin/withdrawals: lọc trạng thái, tìm theo tên shop
 export const adminListWithdrawalsQuerySchema = z

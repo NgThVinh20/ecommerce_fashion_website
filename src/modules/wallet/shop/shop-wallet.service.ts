@@ -2,6 +2,7 @@
 // Shop lấy từ req.shop (requireActiveShop), không nhận id_shop từ client.
 import type { Prisma, Shop } from '@prisma/client';
 import { env } from '../../../config/env';
+import { dateRangeWhere } from '../../../lib/filters';
 import { prisma } from '../../../lib/prisma';
 import { AppError } from '../../../middlewares/errorHandler';
 import { BANK_LOCK_MS, closeWithdrawal, postEntries, vnDayStart, vnMonthStart } from '../wallet.common';
@@ -58,8 +59,11 @@ export async function getWallet(shop: Shop) {
 
 // GET /seller/wallet/transactions: lịch sử bút toán, mới nhất trước
 export async function listTransactions(shop: Shop, query: ListTransactionsQuery) {
-  const { bucket, type, page, limit } = query;
-  const where: Prisma.LedgerEntryWhereInput = { id_shop: shop.id_shop, ...(bucket && { bucket }), ...(type && { type }) };
+  const { bucket, type, from, to, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
+  const where: Prisma.LedgerEntryWhereInput = {
+    id_shop: shop.id_shop, ...(bucket && { bucket }), ...(type && { type }), ...(created_at && { created_at }),
+  };
   const [rows, total] = await prisma.$transaction([
     prisma.ledgerEntry.findMany({
       where,
@@ -137,8 +141,9 @@ export async function createWithdrawal(shop: Shop, amount: number) {
 
 // GET /seller/withdrawals
 export async function listWithdrawals(shop: Shop, query: ListWithdrawalsQuery) {
-  const { status, page, limit } = query;
-  const where: Prisma.WithdrawalWhereInput = { id_shop: shop.id_shop, ...(status && { status }) };
+  const { status, from, to, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
+  const where: Prisma.WithdrawalWhereInput = { id_shop: shop.id_shop, ...(status && { status }), ...(created_at && { created_at }) };
   const [rows, total] = await prisma.$transaction([
     prisma.withdrawal.findMany({ where, orderBy: { id_withdrawal: 'desc' }, skip: (page - 1) * limit, take: limit, select: withdrawalSelect }),
     prisma.withdrawal.count({ where }),

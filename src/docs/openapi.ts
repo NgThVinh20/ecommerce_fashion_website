@@ -384,6 +384,7 @@ function operation(group: Group, method: string, path: string, op: Op) {
     responses[403] = errorRef('Không đủ quyền / shop chưa hoạt động');
   }
   if (op.params) responses[404] = errorRef('Không tìm thấy (kể cả dữ liệu của người khác)');
+  if (method !== 'get') responses[429] = errorRef('Gửi quá nhiều yêu cầu (TOO_MANY_REQUESTS); chờ theo header Retry-After (giây)');
   responses.default = errorRef('Lỗi khác (409 dữ liệu vừa thay đổi, 422 vi phạm quy tắc nghiệp vụ, 500)');
 
   return {
@@ -427,6 +428,7 @@ export function buildOpenApiDocument() {
         'Sàn nhiều người bán: đặt hàng tách đơn theo shop, thanh toán VNPay sandbox, voucher, giao hàng (đơn vị vận chuyển giả lập), ví người bán.',
         'Đăng nhập ở **POST /auth/login**, bấm **Authorize** và dán `accessToken`.',
         'Mọi lỗi có dạng `{ "error": { "code", "message" } }`. 400: sai hình thức; 401: chưa đăng nhập; 403: không đủ quyền; 404: không tìm thấy; 409: trùng / vừa bị thay đổi; 422: vi phạm quy tắc nghiệp vụ; 429: gọi quá nhiều.',
+        'Giới hạn số request: mọi API ghi dữ liệu (POST / PUT / PATCH / DELETE) tối đa 60 lần mỗi phút cho mỗi người dùng (chưa đăng nhập thì tính theo IP); đăng ký, đăng nhập, OTP, quên mật khẩu tối đa 20 lần mỗi 15 phút cho mỗi IP. Vượt quá trả 429 `TOO_MANY_REQUESTS` kèm header `Retry-After`; mọi phản hồi của API ghi có `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.',
       ].join('\n\n'),
     },
     servers: [{ url: '/api/v1' }],

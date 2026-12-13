@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { optionalAuth } from '../middlewares/auth';
+import { writeLimiter } from '../middlewares/rateLimit';
 import { authRoutes } from '../modules/auth/auth.routes';
 import { categoryRoutes } from '../modules/categories/categories.routes';
 import { publicProductRoutes } from '../modules/products/products.routes';
@@ -12,6 +14,10 @@ import { publicVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 import { shippingRoutes } from '../modules/shipping/shipping.routes';
 import { reviewRoutes } from '../modules/reviews/reviews.routes';
 export const apiRoutes = Router();
+
+// Giới hạn request cho mọi API ghi dữ liệu; optionalAuth đọc token (nếu có) để đếm theo người dùng thay vì theo IP
+apiRoutes.use(optionalAuth, writeLimiter);
+
 apiRoutes.use('/admin', adminRoutes);
 apiRoutes.use('/seller', sellerRoutes);
 apiRoutes.use('/auth', authRoutes);

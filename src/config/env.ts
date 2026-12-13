@@ -44,6 +44,11 @@ const envSchema = z.object({
   WITHDRAWAL_FEE: z.coerce.number().int().min(0).default(5000),
   WITHDRAWAL_DAILY_LIMIT: z.coerce.number().int().positive().default(50_000_000),
   WITHDRAWAL_MIN_AMOUNT: z.coerce.number().int().positive().default(50_000),
+
+  // Giới hạn số request. Đặt RATE_LIMIT_ENABLED=false khi chạy Postman Runner hoặc kịch bản kiểm thử gọi dồn dập.
+  RATE_LIMIT_ENABLED: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  RATE_LIMIT_WRITE_PER_MINUTE: z.coerce.number().int().positive().default(60),     // mỗi người / IP, mọi API ghi
+  RATE_LIMIT_AUTH_PER_15_MIN: z.coerce.number().int().positive().default(20),      // mỗi IP, đăng ký / đăng nhập / OTP
 });
 
 const parsed = envSchema.safeParse(process.env);

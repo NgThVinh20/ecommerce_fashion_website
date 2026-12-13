@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { listShopsQuerySchema, reasonSchema, shopIdParamSchema } from './admin-shops.schema';
+import { identitySideSchema } from '../shop-identity.service';
 import * as adminShopService from './admin-shops.service';
 
 export async function list(req: Request, res: Response) {
@@ -11,6 +12,21 @@ export async function list(req: Request, res: Response) {
 export async function getDetail(req: Request, res: Response) {
   const { id } = shopIdParamSchema.parse(req.params);
   res.json({ data: await adminShopService.getDetail(id) });
+}
+
+// Số CCCD đầy đủ (đã giải mã). Không để trình duyệt hay proxy lưu lại.
+export async function getIdentity(req: Request, res: Response) {
+  const { id } = shopIdParamSchema.parse(req.params);
+  res.set('Cache-Control', 'no-store');
+  res.json({ data: await adminShopService.getIdentity(id, req.user!.sub) });
+}
+
+// Ảnh CCCD đã giải mã, trả thẳng nội dung ảnh (side = front | back)
+export async function getIdentityImage(req: Request, res: Response) {
+  const { id, side } = shopIdParamSchema.extend({ side: identitySideSchema }).parse(req.params);
+  const { image, mime } = await adminShopService.getIdentityImage(id, side, req.user!.sub);
+  res.set({ 'Content-Type': mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' });
+  res.send(image);
 }
 
 export async function approve(req: Request, res: Response) {

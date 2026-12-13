@@ -3,6 +3,7 @@ import type { Prisma, ShopStatus } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
 import { sendNotice } from '../../../lib/mailer';
 import { AppError } from '../../../middlewares/errorHandler';
+import * as identity from '../shop-identity.service';
 import type { ListShopsQuery } from './admin-shops.schema';
 
 const ownerSelect = { id_user: true, fullname: true, email: true, phone_number: true } as const;
@@ -38,14 +39,27 @@ export async function list(query: ListShopsQuery) {
   return { items, meta: { page, limit, total, total_pages: Math.ceil(total / limit) } };
 }
 
-// Hồ sơ đầy đủ (kể cả mã số thuế, ngân hàng) để admin xét duyệt
+// Hồ sơ đầy đủ (kể cả mã số thuế, ngân hàng) để admin xét duyệt.
+// CCCD chỉ có tóm tắt (số đã che); số đầy đủ và ảnh lấy qua getIdentity / getIdentityImage.
 export async function getDetail(id_shop: number) {
   const shop = await prisma.shop.findUnique({
     where: { id_shop },
     include: { user: { select: ownerSelect } },
   });
   if (!shop) throw new AppError(404, 'SHOP_NOT_FOUND', 'Không tìm thấy gian hàng');
-  return shop;
+  return { ...shop, identity: await identity.getSummary(id_shop) };
+}
+
+// Số CCCD đã giải mã (chỉ admin)
+export async function getIdentity(id_shop: number, id_admin: number) {
+  await getDetail(id_shop);
+  return identity.getNumberForAdmin(id_shop, id_admin);
+}
+
+// Ảnh CCCD đã giải mã (chỉ admin)
+export async function getIdentityImage(id_shop: number, side: identity.IdentitySide, id_admin: number) {
+  await getDetail(id_shop);
+  return identity.getImageForAdmin(id_shop, side, id_admin);
 }
 
 /**

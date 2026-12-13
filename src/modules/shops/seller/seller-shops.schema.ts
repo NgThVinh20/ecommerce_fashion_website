@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cccdNumberSchema } from '../shop-identity.service';
 
 
 const toBankName = (s: string) =>
@@ -23,6 +24,7 @@ export const registerShopSchema = z.object({
   ...shopInfo,
   tax_code: z.string().trim().regex(/^\d{10}(-\d{3})?$/, 'Mã số thuế gồm 10 số, hoặc 10 số kèm -3 số mã chi nhánh'),
   ...bankInfo,
+  cccd_number: cccdNumberSchema, // số CCCD của chủ shop (lưu mã hóa); kèm hai ảnh cccd_front, cccd_back
 })
 
 // Sau khi duyệt: sửa tên shop (30 ngày 1 lần), mô tả, địa chỉ, số điện thoại. Mã số thuế phải liên hệ admin.
@@ -37,10 +39,9 @@ export const updateBankSchema = z.object({
   ...bankInfo,
 });
 
-// Sửa hồ sơ đăng ký khi shop đang chờ duyệt hoặc bị từ chối: gửi trường nào sửa trường đó (giống lúc đăng ký)
-export const updateApplicationSchema = registerShopSchema
-  .partial()
-  .refine((d) => Object.keys(d).length > 0, 'Cần ít nhất một trường để cập nhật');
+// Sửa hồ sơ đăng ký khi shop đang chờ duyệt hoặc bị từ chối: gửi trường nào sửa trường đó (giống lúc đăng ký).
+// Phải có ít nhất một trường hoặc một ảnh CCCD (controller kiểm tra vì ảnh nằm ngoài body).
+export const updateApplicationSchema = registerShopSchema.partial();
 
 export type RegisterShopInput = z.infer<typeof registerShopSchema>;
 export type UpdateShopInput = z.infer<typeof updateShopSchema>;

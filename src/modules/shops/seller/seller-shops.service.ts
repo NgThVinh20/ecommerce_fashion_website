@@ -6,7 +6,9 @@ import { deleteImages, uploadImages } from '../../../lib/cloudinary';
 import { slugify } from '../../../lib/slug';
 import { sendMail } from '../../../lib/mailer';
 import { consumeOtp, issueOtp } from '../../../lib/otp';
+import { deletePrivate } from '../../../lib/private-storage';
 import { AppError } from '../../../middlewares/errorHandler';
+import * as identity from '../shop-identity.service';
 import type { RegisterShopInput, UpdateApplicationInput, UpdateBankInput, UpdateShopInput } from './seller-shops.schema';
 
 const BANK_UPDATE_INTERVAL_DAYS = 30; 
@@ -33,18 +35,46 @@ async function generateUniqueSlug(name: string) {
   return slug;
 }
 
-export async function register(id_user: number, input: RegisterShopInput) {
+// Trả hồ sơ shop kèm tóm tắt CCCD (chỉ số đã che). Số đầy đủ và ảnh chỉ admin xem được.
+const withIdentity = async (shop: Shop) => ({ ...shop, identity: await identity.getSummary(shop.id_shop) });
+
+export async function register(
+  id_user: number,
+  input: RegisterShopInput,
+  images: { front: Express.Multer.File; back: Express.Multer.File },
+) {
   const existed = await prisma.shop.findUnique({ where: { id_user } });
   if (existed) throw new AppError(409, 'SHOP_EXISTS', 'Tài khoản đã đăng ký gian hàng');
 
+  const { cccd_number, ...shopData } = input;
   const slug = await generateUniqueSlug(input.shop_name);
-  return prisma.shop.create({ data: { ...input, id_user, slug } });
+
+  // Mã hóa và lưu ảnh trước; lưu CSDL lỗi (vd trùng tên shop) thì xóa ảnh vừa lưu
+  const stored = await identity.storeBothImages(images.front, images.back);
+  try {
+    const shop = await prisma.shop.create({
+      data: {
+        ...shopData, id_user, slug,
+        identity: {
+          create: {
+            ...identity.encryptNumber(cccd_number),
+            front_public_id: stored.front.public_id, front_mime: stored.front.mime,
+            back_public_id: stored.back.public_id, back_mime: stored.back.mime,
+          },
+        },
+      },
+    });
+    return withIdentity(shop);
+  } catch (err) {
+    await deletePrivate([stored.front.public_id, stored.back.public_id]);
+    throw err;
+  }
 }
 
 export async function getInfo(id_user: number) {
   const shop = await prisma.shop.findUnique({ where: { id_user } });
   if (!shop) throw new AppError(404, 'SHOP_NOT_FOUND', 'Bạn chưa đăng ký gian hàng');
-  return shop;
+  return withIdentity(shop);
 }
 
 export async function update(
@@ -83,7 +113,11 @@ export async function update(
 // - PENDING: chỉ sửa thông tin, vẫn chờ duyệt
 // - REJECTED: sửa xong tự chuyển về PENDING để admin duyệt lại (gửi lại hồ sơ)
 // Shop chưa từng hoạt động nên không áp dụng quy tắc 30 ngày; slug giữ nguyên.
-export async function updateApplication(id_user: number, input: UpdateApplicationInput) {
+export async function updateApplication(
+  id_user: number,
+  input: UpdateApplicationInput,
+  images: { front?: Express.Multer.File; back?: Express.Multer.File } = {},
+) {
   const shop = await prisma.shop.findUnique({ where: { id_user } });
   if (!shop) throw new AppError(404, 'SHOP_NOT_FOUND', 'Bạn chưa đăng ký gian hàng');
   if (shop.status !== 'PENDING' && shop.status !== 'REJECTED') {
@@ -99,22 +133,74 @@ export async function updateApplication(id_user: number, input: UpdateApplicatio
     if (existName) throw new AppError(409, 'SHOP_NAME_EXISTS', 'Tên shop đã được sử dụng');
   }
 
-  const data: Prisma.ShopUpdateManyMutationInput = { ...input };
+  const { cccd_number, ...shopInput } = input;
+  const data: Prisma.ShopUpdateManyMutationInput = { ...shopInput };
   if (shop.status === 'REJECTED') {
     data.status = 'PENDING';  // gửi lại hồ sơ
     data.reject_reason = null;
   }
 
-  // Cập nhật có điều kiện: chỉ đổi khi trạng thái chưa thay đổi kể từ lúc đọc
-  // (ví dụ admin vừa duyệt / từ chối đúng lúc người bán đang sửa)
-  const result = await prisma.shop.updateMany({
-    where: { id_shop: shop.id_shop, status: shop.status },
-    data,
-  });
-  if (result.count === 0) {
-    throw new AppError(409, 'SHOP_STATUS_CHANGED', 'Trạng thái gian hàng vừa thay đổi, vui lòng tải lại và thử lại');
+  // CCCD: có thay đổi (số mới và / hoặc ảnh mới) thì mã hóa. Chưa từng có CCCD thì phải gửi đủ số + hai ảnh.
+  const oldIdentity = await prisma.shopIdentity.findUnique({ where: { id_shop: shop.id_shop } });
+  const changesIdentity = !!(cccd_number || images.front || images.back);
+  if (changesIdentity && !oldIdentity && !(cccd_number && images.front && images.back)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Lần đầu cung cấp CCCD cần gửi đủ số CCCD và ảnh hai mặt');
   }
-  return prisma.shop.findUniqueOrThrow({ where: { id_shop: shop.id_shop } });
+  const newFiles: string[] = [];
+  const identityData: Prisma.ShopIdentityUpdateInput = {};
+  if (cccd_number) Object.assign(identityData, identity.encryptNumber(cccd_number));
+  try {
+    if (images.front) {
+      const f = await identity.storeImage(images.front, 'front');
+      newFiles.push(f.public_id);
+      identityData.front_public_id = f.public_id;
+      identityData.front_mime = f.mime;
+    }
+    if (images.back) {
+      const b = await identity.storeImage(images.back, 'back');
+      newFiles.push(b.public_id);
+      identityData.back_public_id = b.public_id;
+      identityData.back_mime = b.mime;
+    }
+
+    // Cập nhật có điều kiện: chỉ đổi khi trạng thái chưa thay đổi kể từ lúc đọc
+    // (ví dụ admin vừa duyệt / từ chối đúng lúc người bán đang sửa). Lỗi ở bước nào thì hủy cả hồ sơ lẫn CCCD.
+    await prisma.$transaction(async (tx) => {
+      const result = await tx.shop.updateMany({ where: { id_shop: shop.id_shop, status: shop.status }, data });
+      if (result.count === 0) {
+        throw new AppError(409, 'SHOP_STATUS_CHANGED', 'Trạng thái gian hàng vừa thay đổi, vui lòng tải lại và thử lại');
+      }
+      if (changesIdentity) {
+        if (oldIdentity) {
+          await tx.shopIdentity.update({ where: { id_shop: shop.id_shop }, data: identityData });
+        } else {
+          await tx.shopIdentity.create({
+            data: {
+              id_shop: shop.id_shop,
+              cccd_number_enc: identityData.cccd_number_enc as string,
+              cccd_last4: identityData.cccd_last4 as string,
+              front_public_id: identityData.front_public_id as string,
+              front_mime: identityData.front_mime as string,
+              back_public_id: identityData.back_public_id as string,
+              back_mime: identityData.back_mime as string,
+            },
+          });
+        }
+      }
+    });
+  } catch (err) {
+    await deletePrivate(newFiles);
+    throw err;
+  }
+
+  // Đã lưu xong: xóa ảnh CCCD cũ bị thay
+  if (oldIdentity) {
+    const replaced: string[] = [];
+    if (images.front) replaced.push(oldIdentity.front_public_id);
+    if (images.back) replaced.push(oldIdentity.back_public_id);
+    await deletePrivate(replaced);
+  }
+  return withIdentity(await prisma.shop.findUniqueOrThrow({ where: { id_shop: shop.id_shop } }));
 }
 
 // Đổi tài khoản ngân hàng 

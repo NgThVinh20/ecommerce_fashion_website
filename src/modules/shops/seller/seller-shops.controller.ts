@@ -5,9 +5,19 @@ import {
 } from './seller-shops.schema';
 import * as shopService from './seller-shops.service';
 
+// Ảnh CCCD gửi kèm dạng multipart (trường "cccd_front", "cccd_back")
+function cccdFiles(req: Request) {
+  const files = (req.files as Record<string, Express.Multer.File[]> | undefined) ?? {};
+  return { front: files.cccd_front?.[0], back: files.cccd_back?.[0] };
+}
+
 export async function register(req: Request, res: Response) {
   const input = registerShopSchema.parse(req.body);
-  res.status(201).json({ data: await shopService.register(req.user!.sub, input) });
+  const { front, back } = cccdFiles(req);
+  if (!front || !back) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Cần ảnh hai mặt CCCD (trường cccd_front và cccd_back)');
+  }
+  res.status(201).json({ data: await shopService.register(req.user!.sub, input, { front, back }) });
 }
 
 export async function getInfo(req: Request, res: Response) {
@@ -41,6 +51,10 @@ export async function updateBank(req: Request, res: Response) {
 
 // Sửa hồ sơ đăng ký khi chờ duyệt / bị từ chối (bị từ chối thì tự gửi lại)
 export async function updateApplication(req: Request, res: Response) {
-  const input = updateApplicationSchema.parse(req.body);
-  res.json({ data: await shopService.updateApplication(req.user!.sub, input) });
+  const input = updateApplicationSchema.parse(req.body ?? {});
+  const images = cccdFiles(req);
+  if (Object.keys(input).length === 0 && !images.front && !images.back) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Cần ít nhất một trường hoặc một ảnh CCCD để cập nhật');
+  }
+  res.json({ data: await shopService.updateApplication(req.user!.sub, input, images) });
 }

@@ -1,5 +1,6 @@
 // Dữ liệu vào cho voucher: người bán / admin tạo, sửa, lọc; người mua nhập mã khi đặt hàng.
 import { z } from 'zod';
+import { monthField } from '../../lib/filters';
 
 export const MAX_VOUCHER_DAYS = 180;      // một voucher chạy tối đa 180 ngày
 export const MAX_VOUCHER_CODES = 20;      // mỗi đơn: 1 mã sàn + 1 mã mỗi shop
@@ -93,6 +94,11 @@ export const voucherRulesSchema = z
 export const listVouchersQuerySchema = z.object({
   status: z.enum(['upcoming', 'ongoing', 'ended']).optional(), // sắp diễn ra / đang diễn ra / đã kết thúc
   q: z.string().trim().min(1).max(100).optional(),              // tìm theo mã hoặc tên
+  discount_type: z.enum(['FIXED', 'PERCENT']).optional(),       // giảm tiền cố định / giảm theo %
+  start_month: monthField.optional(),                           // voucher bắt đầu trong tháng yyyy-MM
+  end_month: monthField.optional(),                             // voucher kết thúc trong tháng yyyy-MM
+  // Gom nhóm: danh sách xếp theo nhóm, meta.groups cho biết số voucher mỗi nhóm (trên toàn bộ kết quả lọc)
+  group: z.enum(['discount_type', 'start_month', 'end_month']).optional(),
   ...pagination,
 });
 

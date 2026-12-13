@@ -29,7 +29,7 @@ export async function list(query: ListShopsQuery) {
       skip: (page - 1) * limit,
       take: limit,
       select: {
-        id_shop: true, shop_name: true, slug: true, status: true, created_at: true,
+        id_shop: true, shop_name: true, slug: true, status: true, province: true, created_at: true,
         user: { select: ownerSelect },
       },
     }),

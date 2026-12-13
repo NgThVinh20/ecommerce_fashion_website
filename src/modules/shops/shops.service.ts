@@ -1,10 +1,11 @@
 // Trang shop công khai: chỉ shop ACTIVE, chỉ trả các trường được phép (không lộ mã số thuế, ngân hàng, số dư).
+import { PROVINCES } from '../../lib/provinces';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../middlewares/errorHandler';
 
 const publicShop = {
   id_shop: true, shop_name: true, slug: true, description: true, created_at: true,
-  logo_url: true, cover_url: true,
+  logo_url: true, cover_url: true, province: true,
 } as const;
 
 export async function getBySlug(slug: string) {
@@ -41,4 +42,11 @@ export async function getProfile(slug: string) {
       rating_count: reviews._count._all,
     },
   };
+}
+
+/** Các tỉnh/thành kèm số shop đang hoạt động (cho bộ lọc của khách và form đăng ký shop). */
+export async function listProvinces() {
+  const rows = await prisma.shop.groupBy({ by: ['province'], where: { status: 'ACTIVE', province: { not: null } }, _count: { _all: true } });
+  const count = new Map(rows.map((r) => [r.province as string, r._count._all]));
+  return PROVINCES.map((province) => ({ province, shop_count: count.get(province) ?? 0 }));
 }

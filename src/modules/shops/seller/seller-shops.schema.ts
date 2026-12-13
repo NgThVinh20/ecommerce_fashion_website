@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROVINCES } from '../../../lib/provinces';
 import { cccdNumberSchema } from '../shop-identity.service';
 
 
@@ -10,6 +11,7 @@ const shopInfo = {
   shop_name: z.string().trim().min(2).max(100),
   description: z.string().trim().max(2000).optional(),
   address: z.string().trim().min(5).max(255),
+  province: z.enum(PROVINCES, { message: 'Tỉnh/thành không hợp lệ' }).optional(),
   phone_number: z.string().trim().regex(/^0\d{9,10}$/, 'Số điện thoại không hợp lệ'),
 };
 

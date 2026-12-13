@@ -12,6 +12,7 @@ import type { Shop, User } from '@prisma/client';
 import { env } from '../../src/config/env';
 import { prisma } from '../../src/lib/prisma';
 import { slugify } from '../../src/lib/slug';
+import { guessProvince } from '../../src/lib/provinces';
 import { formatVnpDate } from '../../src/lib/vnpay';
 import { signEvent, type ShippingEvent } from '../../src/lib/shipping';
 import * as ordersService from '../../src/modules/orders/orders.service';
@@ -127,7 +128,7 @@ async function createShopStates(ctx: ExtraContext) {
     await prisma.shop.create({
       data: {
         id_user: owner.id_user, shop_name: s.shop_name, slug: slugify(s.shop_name), description: s.description,
-        address: s.address, phone_number: s.phone, status: s.status, tax_code: s.tax_code,
+        address: s.address, province: guessProvince(s.address), phone_number: s.phone, status: s.status, tax_code: s.tax_code,
         bank_name: s.bank[0], bank_account_number: s.bank[1], bank_account_name: s.bank[2],
         reject_reason: 'reject_reason' in s ? s.reject_reason : null,
         lock_reason: 'lock_reason' in s ? s.lock_reason : null,

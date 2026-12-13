@@ -2,6 +2,7 @@
 // Người bán và admin dùng chung các hàm, khác nhau ở "chủ sở hữu" (owner) do route truyền vào, không nhận từ client.
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { monthKey, monthRangeWhere } from '../../lib/filters';
 import { AppError } from '../../middlewares/errorHandler';
 import * as shopService from '../shops/shops.service';
 import { stateWhere, voucherState, type VoucherState } from './vouchers.common';
@@ -46,13 +47,29 @@ const statusChanged = () =>
 
 // ---------------- Quản lý ----------------
 
+// Số voucher mỗi nhóm trên toàn bộ kết quả lọc (không chỉ trang hiện tại)
+async function countGroups(where: Prisma.VoucherWhereInput, group: NonNullable<ListVouchersQuery['group']>) {
+  const rows = await prisma.voucher.findMany({ where, select: { discount_type: true, start_at: true, end_at: true } });
+  const counts = new Map<string, number>();
+  for (const v of rows) {
+    const key = group === 'discount_type' ? v.discount_type : monthKey(group === 'start_month' ? v.start_at : v.end_at);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const keys = [...counts.keys()].sort();
+  if (group !== 'discount_type') keys.reverse();   // tháng mới nhất trước, khớp thứ tự danh sách
+  return keys.map((key) => ({ key, count: counts.get(key)! }));
+}
+
 // GET /: mới tạo trước; lọc theo trạng thái, tìm theo mã / tên
 export async function list(owner: VoucherOwner, query: ListVouchersQuery) {
-  const { status, q, page, limit } = query;
+  const { status, q, discount_type, start_month, end_month, group, page, limit } = query;
   const now = new Date();
   const where: Prisma.VoucherWhereInput = {
     ...ownerWhere(owner),
     ...(status && stateWhere(STATUS_TO_STATE[status], now)),
+    ...(discount_type && { discount_type }),
+    ...(start_month && { start_at: monthRangeWhere(start_month) }),
+    ...(end_month && { end_at: monthRangeWhere(end_month) }),
     ...(q && {
       OR: [
         { code: { contains: q, mode: 'insensitive' } },
@@ -61,17 +78,24 @@ export async function list(owner: VoucherOwner, query: ListVouchersQuery) {
     }),
   };
 
+  // Gom nhóm: xếp theo khóa nhóm trước (tháng: mới nhất trước), trong nhóm mới tạo trước
+  const orderBy: Prisma.VoucherOrderByWithRelationInput[] = [
+    ...(group === 'discount_type' ? [{ discount_type: 'asc' as const }] : []),
+    ...(group === 'start_month' ? [{ start_at: 'desc' as const }] : []),
+    ...(group === 'end_month' ? [{ end_at: 'desc' as const }] : []),
+    { created_at: 'desc' },
+    { id_voucher: 'desc' },
+  ];
+
   const [rows, total] = await prisma.$transaction([
-    prisma.voucher.findMany({
-      where,
-      orderBy: [{ created_at: 'desc' }, { id_voucher: 'desc' }],
-      skip: (page - 1) * limit,
-      take: limit,
-      select: manageSelect,
-    }),
+    prisma.voucher.findMany({ where, orderBy, skip: (page - 1) * limit, take: limit, select: manageSelect }),
     prisma.voucher.count({ where }),
   ]);
-  return { items: rows.map((v) => withState(v, now)), meta: { page, limit, total, total_pages: Math.ceil(total / limit) } };
+  const groups = group ? await countGroups(where, group) : undefined;
+  return {
+    items: rows.map((v) => withState(v, now)),
+    meta: { page, limit, total, total_pages: Math.ceil(total / limit), ...(groups && { groups }) },
+  };
 }
 
 async function findOwned(owner: VoucherOwner, id_voucher: number) {

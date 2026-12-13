@@ -1,6 +1,7 @@
 // Admin xem đơn toàn sàn: danh sách đơn con (lọc trạng thái, tìm theo mã đơn / email người mua), chi tiết đơn tổng.
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
+import { dateRangeWhere, shopTextWhere } from '../../../lib/filters';
 import { AppError } from '../../../middlewares/errorHandler';
 import { itemSelect, shopSelect, subOrderTotal, voucherSelect } from '../orders.common';
 import type { ListAllOrdersQuery } from '../orders.schema';
@@ -10,10 +11,15 @@ const withTotal = <T extends Parameters<typeof subOrderTotal>[0]>(s: T) => ({ ..
 
 // GET /admin/orders
 export async function list(query: ListAllOrdersQuery) {
-  const { status, refund_status, q, page, limit } = query;
+  const { status, refund_status, q, shop, shop_q, payment_method, from, to, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
   const where: Prisma.SubOrderWhereInput = {
     ...(status && { status }),
     ...(refund_status && { refund_status }),
+    ...(shop && { id_shop: shop }),
+    ...(shop_q && { shop: shopTextWhere(shop_q) }),
+    ...(payment_method && { order: { payment_method } }),
+    ...(created_at && { created_at }),
     ...(q && {
       OR: [
         { sub_order_code: { contains: q, mode: 'insensitive' } },

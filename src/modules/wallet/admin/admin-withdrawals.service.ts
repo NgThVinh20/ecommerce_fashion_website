@@ -1,6 +1,7 @@
 // Admin xử lý lệnh rút tiền: chuyển khoản thủ công bên ngoài hệ thống rồi đánh dấu đã chuyển, hoặc từ chối.
 import type { Prisma } from '@prisma/client';
 import { sendNotice } from '../../../lib/mailer';
+import { dateRangeWhere } from '../../../lib/filters';
 import { prisma } from '../../../lib/prisma';
 import { AppError } from '../../../middlewares/errorHandler';
 import { closeWithdrawal } from '../wallet.common';
@@ -15,9 +16,11 @@ const adminWithdrawalSelect = {
 
 // GET /admin/withdrawals: lệnh chờ chuyển khoản xếp cũ nhất trước (xử lý theo thứ tự), còn lại mới nhất trước
 export async function list(query: AdminListWithdrawalsQuery) {
-  const { status, q, page, limit } = query;
+  const { status, q, from, to, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
   const where: Prisma.WithdrawalWhereInput = {
     ...(status && { status }),
+    ...(created_at && { created_at }),
     ...(q && { shop: { shop_name: { contains: q, mode: 'insensitive' } } }),
   };
   const direction = status === 'PENDING' ? 'asc' : 'desc';

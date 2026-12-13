@@ -1,6 +1,7 @@
 // Admin: xem mọi đánh giá, ẩn đánh giá vi phạm (bắt buộc lý do) hoặc hiện lại.
 import type { Prisma, ReviewStatus } from '@prisma/client';
 import { prisma } from '../../../lib/prisma';
+import { dateRangeWhere, shopTextWhere } from '../../../lib/filters';
 import { toSearchText } from '../../../lib/slug';
 import { AppError } from '../../../middlewares/errorHandler';
 import { lockProduct, recomputeProductRating } from '../reviews.common';
@@ -15,10 +16,14 @@ const adminSelect = {
 } satisfies Prisma.ReviewSelect;
 
 export async function list(query: AdminListReviewsQuery) {
-  const { status, rating, q, page, limit } = query;
+  const { status, rating, q, shop, shop_q, from, to, page, limit } = query;
+  const created_at = dateRangeWhere(from, to);
   const where: Prisma.ReviewWhereInput = {
     ...(status && { status }),
     ...(rating && { rating }),
+    ...(shop && { id_shop: shop }),
+    ...(shop_q && { shop: shopTextWhere(shop_q) }),
+    ...(created_at && { created_at }),
     ...(q && { product: { search_name: { contains: toSearchText(q) } } }),
   };
   const [items, total] = await prisma.$transaction([

@@ -1,5 +1,6 @@
 // Tham số truy vấn cho các API sản phẩm công khai (khách xem, không cần đăng nhập).
 import { z } from 'zod';
+import { PROVINCES } from '../../lib/provinces';
 
 const pagination = {
   page: z.coerce.number().int().min(1).default(1),
@@ -25,7 +26,11 @@ const priceRangeMessage = { message: 'min_price phải nhỏ hơn hoặc bằng 
 
 
 export const searchProductsQuerySchema = z
-  .object({ ...filterFields, shop: z.coerce.number().int().positive().optional() })
+  .object({
+    ...filterFields,
+    shop: z.coerce.number().int().positive().optional(),
+    province: z.enum(PROVINCES, { message: 'Tỉnh/thành không hợp lệ' }).optional(), // chỉ sản phẩm của shop ở tỉnh/thành này
+  })
   .refine(priceRangeValid, priceRangeMessage);
 
 

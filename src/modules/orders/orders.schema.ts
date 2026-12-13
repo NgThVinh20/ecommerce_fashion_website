@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DATE_RANGE_MESSAGE, dateRangeFields, dateRangeValid, shopQueryField } from '../../lib/filters';
 import { voucherCodesField } from '../vouchers/vouchers.schema';
 
 export const MAX_ORDER_ITEMS = 100; // bằng giới hạn số món trong giỏ
@@ -51,13 +52,19 @@ export const listShopOrdersQuerySchema = z.object({
 });
 
 // admin xem tất cả các danh sách trong hệ thống
-export const listAllOrdersQuerySchema = z.object({
-  status: subOrderStatusField.optional(),
-  // lọc theo hoàn tiền, vd REQUESTED: yêu cầu chờ duyệt, FAILED: cần thử lại
-  refund_status: z.enum(['NONE', 'REQUESTED', 'APPROVED', 'PROCESSING', 'REFUNDED', 'FAILED', 'REJECTED']).optional(),
-  q: z.string().trim().min(1).max(100).optional(), // mã đơn hoặc email người mua
-  ...pagination,
-});
+export const listAllOrdersQuerySchema = z
+  .object({
+    status: subOrderStatusField.optional(),
+    // lọc theo hoàn tiền, vd REQUESTED: yêu cầu chờ duyệt, FAILED: cần thử lại
+    refund_status: z.enum(['NONE', 'REQUESTED', 'APPROVED', 'PROCESSING', 'REFUNDED', 'FAILED', 'REJECTED']).optional(),
+    q: z.string().trim().min(1).max(100).optional(), // mã đơn hoặc email người mua
+    shop_q: shopQueryField.optional(),                // tên shop
+    shop: z.coerce.number().int().positive().optional(), // id_shop
+    payment_method: z.enum(['COD', 'VNPAY']).optional(),
+    ...dateRangeFields,                               // ngày đặt: from / to (yyyy-mm-dd)
+    ...pagination,
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 // Người bán hủy: bắt buộc lý do
 export const cancelReasonSchema = z.object({
@@ -76,4 +83,4 @@ export const orderIdParamSchema = z.object({
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListMyOrdersQuery = z.infer<typeof listMyOrdersQuerySchema>;
 export type ListShopOrdersQuery = z.infer<typeof listShopOrdersQuerySchema>;
-export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;
+export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;

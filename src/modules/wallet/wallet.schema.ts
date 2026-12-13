@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DATE_RANGE_MESSAGE, dateRangeFields, dateRangeValid } from '../../lib/filters';
 import { env } from '../../config/env';
 
 const pagination = {
@@ -29,11 +30,14 @@ export const listWithdrawalsQuerySchema = z.object({
 });
 
 // GET /admin/withdrawals: lọc trạng thái, tìm theo tên shop
-export const adminListWithdrawalsQuerySchema = z.object({
-  status: withdrawalStatusField.optional(),
-  q: z.string().trim().min(1).max(100).optional(),
-  ...pagination,
-});
+export const adminListWithdrawalsQuerySchema = z
+  .object({
+    status: withdrawalStatusField.optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    ...dateRangeFields, // ngày tạo lệnh rút: from / to (yyyy-mm-dd, giờ Việt Nam)
+    ...pagination,
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 // PATCH /admin/withdrawals/:id/paid
 export const markPaidSchema = z.object({

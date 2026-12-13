@@ -17,6 +17,7 @@ import type { Shop } from '@prisma/client';
 import { prisma } from '../src/lib/prisma';
 import '../src/lib/cloudinary'; // cấu hình Cloudinary từ .env
 import { slugify, toSearchText } from '../src/lib/slug';
+import { guessProvince } from '../src/lib/provinces';
 import { signEvent, type ShippingEvent } from '../src/lib/shipping';
 import * as cartService from '../src/modules/cart/cart.service';
 import * as ordersService from '../src/modules/orders/orders.service';
@@ -221,7 +222,7 @@ async function createShops(categoryIds: Record<CategoryKey, number>, hash_passwo
     const shop = await prisma.shop.create({
       data: {
         id_user: owner.id_user, shop_name: s.shop_name, slug: slugify(s.shop_name), description: s.description,
-        address: s.address, phone_number: s.phone, status: 'ACTIVE', tax_code: s.tax_code,
+        address: s.address, province: guessProvince(s.address), phone_number: s.phone, status: 'ACTIVE', tax_code: s.tax_code,
         bank_name: s.bank[0], bank_account_number: s.bank[1], bank_account_name: s.bank[2],
         logo_url, cover_url,
         // Shop mẫu "tham gia" rải rác 2–8 tháng trước

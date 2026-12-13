@@ -1,5 +1,6 @@
 // Đánh giá sản phẩm: người mua viết sau khi đơn con hoàn tất, khách xem công khai, admin ẩn đánh giá vi phạm.
 import { z } from 'zod';
+import { DATE_RANGE_MESSAGE, dateRangeFields, dateRangeValid, shopQueryField } from '../../lib/filters';
 
 export const MAX_REVIEW_IMAGES = 5;
 
@@ -33,12 +34,17 @@ export const productReviewsQuerySchema = z.object({
 });
 
 // Admin
-export const adminListReviewsQuerySchema = z.object({
-  status: z.enum(['VISIBLE', 'HIDDEN']).optional(),
-  rating: ratingField.optional(),
-  q: z.string().trim().min(1).max(100).optional(), // tìm theo tên sản phẩm
-  ...pagination(20),
-});
+export const adminListReviewsQuerySchema = z
+  .object({
+    status: z.enum(['VISIBLE', 'HIDDEN']).optional(),
+    rating: ratingField.optional(),
+    q: z.string().trim().min(1).max(100).optional(), // tìm theo tên sản phẩm
+    shop_q: shopQueryField.optional(),                // tìm theo tên shop
+    shop: z.coerce.number().int().positive().optional(), // id_shop
+    ...dateRangeFields,                               // ngày viết đánh giá: from / to (yyyy-mm-dd)
+    ...pagination(20),
+  })
+  .refine(dateRangeValid, DATE_RANGE_MESSAGE);
 
 export const hideReviewSchema = z.object({
   reason: z.string().trim().min(5).max(500),

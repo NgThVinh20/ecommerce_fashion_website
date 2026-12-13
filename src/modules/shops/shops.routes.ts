@@ -8,7 +8,8 @@ import * as voucherController from '../vouchers/vouchers.controller';
 
 // /shops
 export const shopRoutes = Router();
-shopRoutes.use(shopApplicationRoutes);                                    
+shopRoutes.use(shopApplicationRoutes);
+shopRoutes.get('/provinces', shopController.listProvinces);               // tỉnh/thành kèm số shop (phải đứng trước /:slug)                                    
 shopRoutes.use('/:slug/products', shopProductRoutes);                     // sản phẩm công khai của shop
 
 shopRoutes.get('/:slug/categories', shopCategoryController.listPublic);   // tab danh mục của shop

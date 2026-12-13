@@ -56,7 +56,7 @@ export const publicWhere: Prisma.ProductWhereInput = {
   shop: { status: 'ACTIVE' },
 };
 
-const publicShopSelect = { id_shop: true, shop_name: true, slug: true } as const;
+const publicShopSelect = { id_shop: true, shop_name: true, slug: true, province: true } as const;
 
 // Trường cho lưới sản phẩm (danh sách)
 const listSelect = {
@@ -88,10 +88,11 @@ const orderBy: Record<ProductSort, Prisma.ProductOrderByWithRelationInput[]> = {
 const toListItem = ({ images, ...p }: { images: string[] } & Record<string, unknown>) => ({ ...p, image: images[0] ?? null });
 
 // Xây điều kiện lọc từ query; dùng chung cho toàn sàn và trang shop
-async function buildWhere(query: ShopProductsQuery, id_shop?: number): Promise<Prisma.ProductWhereInput> {
+async function buildWhere(query: ShopProductsQuery, id_shop?: number, province?: string): Promise<Prisma.ProductWhereInput> {
   const { q, category, min_price, max_price, min_rating } = query;
   return {
     ...publicWhere,
+    ...(province && { shop: { status: 'ACTIVE' as const, province } }),
     ...(id_shop !== undefined && { id_shop }),
     ...(q && { search_name: { contains: toSearchText(q) } }),
     ...(category && { id_category: { in: await categoryWithDescendants(category) } }),
@@ -116,8 +117,8 @@ async function paginate(where: Prisma.ProductWhereInput, query: ShopProductsQuer
 
 
 export async function search(query: SearchProductsQuery) {
-  const { shop, ...rest } = query;
-  return paginate(await buildWhere(rest, shop), rest);
+  const { shop, province, ...rest } = query;
+  return paginate(await buildWhere(rest, shop, province), rest);
 }
 
 

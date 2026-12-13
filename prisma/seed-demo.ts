@@ -1,5 +1,7 @@
 // Tạo dữ liệu mẫu để demo: 10 shop × 10 sản phẩm, voucher shop, danh mục shop, sản phẩm nổi bật,
 // 6 khách hàng và khoảng 60 đơn hàng (phần lớn đã hoàn tất, có đánh giá).
+// Kèm bộ bổ sung (prisma/demo/extra.ts) cho các màn hình quản trị: shop chờ duyệt / bị từ chối / bị khóa, sản phẩm bị cấm,
+// voucher sàn, đơn hủy / giao thất bại / VNPay / hoàn tiền, lệnh rút tiền, đánh giá bị ẩn.
 //
 // Chạy:  yarn seed:demo
 // Cần:   backend .env đầy đủ (DATABASE_URL, REDIS_URL, CLOUDINARY_*, SHIPPING_WEBHOOK_SECRET), PostgreSQL + Redis đang chạy.
@@ -22,6 +24,7 @@ import * as shopOrders from '../src/modules/orders/shop/shop-orders.service';
 import { handleWebhook } from '../src/modules/shipping/shipping.service';
 import * as reviewsService from '../src/modules/reviews/reviews.service';
 import { BUYERS, CATEGORIES, COMMENTS, SHOPS, type CategoryKey } from './demo/demo-data';
+import { createExtras, EXTRA_SHOP_NAMES, EXTRA_VOUCHER_CODES, SAMPLE_MARK } from './demo/extra';
 
 const DEMO_DOMAIN = '@fmtlu.test';
 const PASSWORD = 'Demo@2026';
@@ -134,6 +137,7 @@ async function cleanup() {
       await tx.product.deleteMany({ where: { id_product: { in: productIds } } });
       await tx.shopCategory.deleteMany({ where: { id_shop: { in: shopIds } } });
       await tx.voucher.deleteMany({ where: { id_shop: { in: shopIds } } });
+      await tx.voucher.deleteMany({ where: { scope: 'PLATFORM', code: { in: EXTRA_VOUCHER_CODES }, name: { endsWith: SAMPLE_MARK } } });
       await tx.shop.deleteMany({ where: { id_shop: { in: shopIds } } });
       await tx.user.deleteMany({ where: { id_user: { in: userIds } } });
     }, { timeout: 60_000 });
@@ -154,9 +158,9 @@ async function cleanup() {
 
 // Tên shop, đường dẫn shop, mã voucher của dữ liệu mẫu không được trùng dữ liệu thật đang có
 async function checkConflicts() {
-  const names = SHOPS.map((s) => s.shop_name);
-  const slugs = SHOPS.map((s) => slugify(s.shop_name));
-  const codes = SHOPS.flatMap((s) => s.vouchers.map((v) => v.code));
+  const names = [...SHOPS.map((s) => s.shop_name), ...EXTRA_SHOP_NAMES];
+  const slugs = names.map((n) => slugify(n));
+  const codes = [...SHOPS.flatMap((s) => s.vouchers.map((v) => v.code)), ...EXTRA_VOUCHER_CODES];
   const [shops, vouchers] = await Promise.all([
     prisma.shop.findMany({ where: { OR: [{ shop_name: { in: names } }, { slug: { in: slugs } }] }, select: { shop_name: true } }),
     prisma.voucher.findMany({ where: { code: { in: codes } }, select: { code: true } }),
@@ -401,6 +405,7 @@ async function main() {
   const shops = await createShops(categoryIds, hash_password);
   const buyers = await createBuyers(hash_password);
   const reviews = await createOrders(shops, buyers);
+  const extra = await createExtras({ shops, buyers, hash_password, rand, pick, log });
 
   log('Xong.');
   console.log(`
@@ -410,9 +415,13 @@ async function main() {
   Đánh giá:    ${reviews}
   Ảnh lỗi:     ${failedImages}
 
+  Bổ sung:     ${extra.shops} shop chờ duyệt / từ chối / khóa, ${extra.products} sản phẩm bị cấm hoặc ẩn, ${extra.platformVouchers} voucher sàn,
+               ${extra.orders} đơn (hủy, giao thất bại, dùng voucher, VNPay, hoàn tiền), ${extra.withdrawals} lệnh rút tiền, ${extra.hiddenReviews} đánh giá bị ẩn
+
   Mật khẩu mọi tài khoản mẫu: ${PASSWORD}
   Người bán:   ${SHOPS.map((s) => `seller-${s.key}${DEMO_DOMAIN}`).join(', ')}
   Khách hàng:  ${BUYERS.map((b) => `khach-${b.key}${DEMO_DOMAIN}`).join(', ')}
+  Shop khác:   seller-choduyet1 / choduyet2 / tuchoi / bikhoa@fmtlu.test (cùng mật khẩu)
 `);
 }
 

@@ -1,0 +1,21 @@
+$kind: http-request
+name: "05 Người bán sửa voucher đang diễn ra: không cho đổi giá trị giảm → 4xx"
+url: "{{baseUrl}}/api/v1/seller/vouchers/{{fmShopId}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "discount_value": 99000
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [400, 409, 422]', () => pm.expect([400, 409, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 6000

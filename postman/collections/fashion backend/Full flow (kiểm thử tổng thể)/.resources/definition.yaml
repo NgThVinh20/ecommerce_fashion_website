@@ -1,0 +1,64 @@
+$kind: collection
+description: |-
+  Chạy một lượt toàn bộ nghiệp vụ chính: đặt hàng COD, hủy, giao hàng, webhook vận chuyển, voucher, thanh toán VNPay (IPN mô phỏng), đánh giá, ví và rút tiền, kiểm duyệt của admin.
+
+  Trước khi chạy: RATE_LIMIT_ENABLED=false (hoặc xóa khóa rl:* trong Redis), WITHDRAWAL_DAILY_LIMIT đủ lớn (ví dụ 50000000), điền biến: baseUrl, fmAdminEmail, fmAdminPassword, shippingSecret (SHIPPING_WEBHOOK_SECRET), vnpHashSecret (VNP_HASH_SECRET), vnpTmnCode. Người bán và người mua mặc định là tài khoản mẫu sau khi chạy seed:demo.
+
+  Chạy bằng Postman Runner, tuần tự từ trên xuống, không bỏ thư mục nào ở giữa.
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmIdemKey: ""
+  fmCartItem: ""
+  fmOrder: ""
+  fmSub: ""
+  fmTracking: ""
+  fmPlat: ""
+  fmShopV: ""
+  fmPlatId: ""
+  fmShopId: ""
+  fmUpId: ""
+  fmFarId: ""
+  fmShopSlug: ""
+  fmFarCode: ""
+  fmCode: ""
+  fmStart: ""
+  fmEnd: ""
+  fmFutureStart: ""
+  fmFutureEnd: ""
+  fmDiscount: ""
+  fmItem: ""
+  fmGrand: ""
+  fmItemsTotal: ""
+  whBody: ""
+  whSig: ""
+  fmReview: ""
+  fmComment: ""
+  fmPending0: ""
+  fmAvail0: ""
+  fmW1: ""
+  fmW2: ""
+  fmW3: ""
+  fmMin: ""
+  fmAvail1: ""
+  fmIdemW: ""
+  fmWFee: ""
+  fmApplicantEmail: khach-khoa@fmtlu.test
+  fmApplicantPassword: Demo@2026
+  fmTxn: ""
+  fmTxn2: ""
+  fmOrder2: ""
+  fmQuery: ""
+  fmShop: ""
+  fmSellerShop: ""
+  fmCccd: ""
+  fmCccdLast4: ""
+  fmStamp: ""

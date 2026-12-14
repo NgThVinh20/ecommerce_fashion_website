@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{fmBuyerEmail}}",
+      "password": "{{fmBuyerPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.accessToken).to.be.a('string');
+      pm.expect(d.refreshToken).to.be.a('string');
+      pm.expect(JSON.stringify(d)).to.not.match(/password/i);
+      pm.collectionVariables.set('fmAT', d.accessToken);
+      pm.collectionVariables.set('fmRT', d.refreshToken);
+    language: text/javascript
+order: 5000

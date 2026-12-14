@@ -1,0 +1,15 @@
+$kind: http-request
+name: "10 Trạng thái đơn con: DELIVERED"
+url: "{{baseUrl}}/api/v1/orders/{{fmOrder}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.sub_orders[0].status).to.eql('DELIVERED');
+    language: text/javascript
+order: 10000

@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders/{{fmOrder}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.payment_status).to.eql('UNPAID');
+    language: text/javascript
+order: 7000

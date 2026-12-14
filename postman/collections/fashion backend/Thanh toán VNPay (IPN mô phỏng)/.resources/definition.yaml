@@ -1,0 +1,29 @@
+$kind: collection
+description: "Kiểm thử thanh toán VNPay khi sandbox không cho khai báo IPN: tạo link thanh toán, rồi mô phỏng VNPay gọi IPN và Return URL bằng chữ ký HMAC-SHA512 (vnpHashSecret = VNP_HASH_SECRET trong .env, KHÔNG commit; vnpTmnCode = VNP_TMN_CODE). Bộ này kiểm tra backend, không phải cổng VNPay thật. Điền fmAdminEmail/fmAdminPassword và shippingSecret nếu cần."
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  fmApplicantEmail: khach-khoa@fmtlu.test
+  fmApplicantPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmOrder: ""
+  fmSub: ""
+  fmItem: ""
+  fmGrand: ""
+  fmItemsTotal: ""
+  fmTracking: ""
+  fmCartItem: ""
+  fmIdemKey: ""
+  whBody: ""
+  whSig: ""
+  fmTxn: ""
+  fmTxn2: ""
+  fmOrder2: ""
+  fmQuery: ""

@@ -1,0 +1,30 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders/preview"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cart_item_ids": [
+        {{fmCartItem}}
+      ],
+      "voucher_codes": [
+        "{{fmPlat}}",
+        "{{fmShopV}}"
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(Number(d.discount_total)).to.be.above(0);
+      pm.collectionVariables.set('fmDiscount', d.discount_total);
+    language: text/javascript
+order: 2000

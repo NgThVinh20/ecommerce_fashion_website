@@ -1,0 +1,20 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/reviews/999999999/hide"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Không tồn tại"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 404', () => pm.response.to.have.status(404));
+    language: text/javascript
+order: 9000

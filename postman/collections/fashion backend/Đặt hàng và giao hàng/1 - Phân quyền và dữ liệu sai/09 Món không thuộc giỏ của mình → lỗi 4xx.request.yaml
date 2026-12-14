@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders"
+method: POST
+headers:
+  Idempotency-Key: test-bad-0009
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cart_item_ids": [
+        999999999
+      ],
+      "voucher_codes": [],
+      "receiver_name": "Nguyen Van A",
+      "receiver_phone": "0912345678",
+      "shipping_address": "123 Duong Lang, Dong Da, Ha Noi",
+      "payment_method": "COD"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [400, 404, 422]', () => pm.expect([400, 404, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 9000

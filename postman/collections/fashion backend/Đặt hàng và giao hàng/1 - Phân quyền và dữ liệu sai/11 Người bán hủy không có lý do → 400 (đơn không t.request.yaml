@@ -1,0 +1,18 @@
+$kind: http-request
+name: 11 Người bán hủy không có lý do → 400 (đơn không tồn tại cũng chấp nhận 404)
+url: "{{baseUrl}}/api/v1/seller/orders/999999999/cancel"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [400, 404]', () => pm.expect([400, 404]).to.include(pm.response.code));
+    language: text/javascript
+order: 11000

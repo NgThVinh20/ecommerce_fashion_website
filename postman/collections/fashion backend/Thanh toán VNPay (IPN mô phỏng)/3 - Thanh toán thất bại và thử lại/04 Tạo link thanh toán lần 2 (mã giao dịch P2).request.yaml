@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders/{{fmOrder2}}/payments/vnpay"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái [200, 201]', () => pm.expect([200, 201]).to.include(pm.response.code));
+      const d = pm.response.json().data;
+      pm.expect(d.txn_ref).to.match(/P2$/);
+      pm.expect(d.txn_ref).to.not.eql(pm.collectionVariables.get('fmTxn2'));
+      pm.collectionVariables.set('fmTxn', d.txn_ref);
+    language: text/javascript
+order: 6000

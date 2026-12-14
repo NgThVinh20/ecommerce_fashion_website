@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fullname": "Nguoi Kiem Thu",
+      "email": "kiemthu-rl@fmtlu.test",
+      "password": "MatKhau12345",
+      "phone_number": "0912345678"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 429', () => pm.response.to.have.status(429));
+    language: text/javascript
+order: 5000

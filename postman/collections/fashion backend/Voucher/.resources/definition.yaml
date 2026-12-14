@@ -1,0 +1,29 @@
+$kind: collection
+description: "Bộ kiểm thử voucher: tạo, sửa, kết thúc sớm, xóa, xem công khai và dùng khi đặt hàng. Điền fmAdminEmail/fmAdminPassword rồi chạy tuần tự."
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmPlat: ""
+  fmShopV: ""
+  fmPlatId: ""
+  fmShopId: ""
+  fmUpId: ""
+  fmCartItem: ""
+  fmIdemKey: ""
+  fmFarId: ""
+  fmShopSlug: ""
+  fmFarCode: ""
+  fmCode: ""
+  fmStart: ""
+  fmEnd: ""
+  fmFutureStart: ""
+  fmFutureEnd: ""
+  fmDiscount: ""

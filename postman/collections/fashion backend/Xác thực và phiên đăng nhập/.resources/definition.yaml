@@ -1,0 +1,56 @@
+$kind: collection
+description: "Kiểm thử đăng ký (dữ liệu sai), đăng nhập, /auth/me, làm mới token (xoay vòng), đăng xuất, OTP và quên mật khẩu với dữ liệu sai. Không gửi email thật. Mỗi request gọi vào nhóm giới hạn đăng nhập (20 lần/15 phút/IP): đặt RATE_LIMIT_ENABLED=false khi chạy, hoặc chạy bộ này cách các lần khác ít nhất 15 phút."
+variables:
+  - key: baseUrl
+    value: http://localhost:3000
+    secret: false
+  - key: fmAdminEmail
+    value: ""
+    secret: false
+  - key: fmAdminPassword
+    value: ""
+    secret: false
+  - key: fmSellerEmail
+    value: seller-hamoc@fmtlu.test
+    secret: false
+  - key: fmSellerPassword
+    value: Demo@2026
+    secret: false
+  - key: fmBuyerEmail
+    value: khach-chi@fmtlu.test
+    secret: false
+  - key: fmBuyerPassword
+    value: Demo@2026
+    secret: false
+  - key: fmApplicantEmail
+    value: khach-khoa@fmtlu.test
+    secret: false
+  - key: fmApplicantPassword
+    value: Demo@2026
+    secret: false
+  - key: shippingSecret
+    value: ""
+    secret: false
+  - key: vnpHashSecret
+    value: ""
+    secret: false
+  - key: vnpTmnCode
+    value: ""
+    secret: false
+  - key: fmRT
+    value: ""
+    secret: false
+  - key: fmRT2
+    value: ""
+    secret: false
+  - key: fmAT
+    value: ""
+    secret: false
+  - key: fmMsg
+    value: ""
+    secret: false
+  - key: fmUpperEmail
+    value: ""
+    secret: false
+  - key: bearer_token_104f
+    secret: true

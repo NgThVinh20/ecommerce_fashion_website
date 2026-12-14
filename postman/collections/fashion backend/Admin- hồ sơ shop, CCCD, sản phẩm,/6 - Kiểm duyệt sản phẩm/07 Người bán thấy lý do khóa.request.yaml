@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/products/{{fmProduct}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.ban_reason).to.include('Kiểm thử');
+    language: text/javascript
+order: 7000

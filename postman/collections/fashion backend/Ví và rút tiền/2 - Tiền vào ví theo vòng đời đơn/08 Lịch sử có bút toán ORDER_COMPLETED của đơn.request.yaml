@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/wallet/transactions?type=ORDER_COMPLETED&limit=10"
+method: GET
+queryParams:
+  type: ORDER_COMPLETED
+  limit: "10"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.some(t => t.sub_order && t.sub_order.id_sub_order == pm.collectionVariables.get('fmSub'))).to.be.true;
+    language: text/javascript
+order: 11000

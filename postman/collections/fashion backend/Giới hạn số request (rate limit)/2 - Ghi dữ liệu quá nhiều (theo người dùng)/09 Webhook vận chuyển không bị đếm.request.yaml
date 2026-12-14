@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/shipping/webhook"
+method: POST
+headers:
+  X-Signature: "0000000000000000000000000000000000000000000000000000000000000000"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "tracking_code": "VDAAAAAAAAAA",
+      "status": "DELIVERED",
+      "timestamp": 1
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.expect(pm.response.code).to.not.eql(429);
+    language: text/javascript
+order: 8000

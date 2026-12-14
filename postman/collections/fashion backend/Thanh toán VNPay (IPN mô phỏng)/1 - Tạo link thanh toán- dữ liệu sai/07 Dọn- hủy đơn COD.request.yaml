@@ -1,0 +1,18 @@
+$kind: http-request
+name: "07 Dọn: hủy đơn COD"
+url: "{{baseUrl}}/api/v1/orders/sub-orders/{{fmSub}}/cancel"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 8000

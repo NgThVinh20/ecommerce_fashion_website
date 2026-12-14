@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/cart/items"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id_sku": {{fmSku}},
+      "quantity": 1
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [404, 409, 422]', () => pm.expect([404, 409, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 6000

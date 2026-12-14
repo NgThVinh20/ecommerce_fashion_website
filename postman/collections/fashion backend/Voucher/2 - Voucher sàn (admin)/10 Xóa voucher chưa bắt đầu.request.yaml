@@ -1,0 +1,12 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/vouchers/{{fmUpId}}"
+method: DELETE
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [200, 204]', () => pm.expect([200, 204]).to.include(pm.response.code));
+    language: text/javascript
+order: 10000

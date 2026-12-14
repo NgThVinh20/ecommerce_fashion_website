@@ -1,0 +1,13 @@
+$kind: http-request
+name: 06 Khách chưa đăng nhập thấy voucher sàn đang diễn ra
+url: "{{baseUrl}}/api/v1/vouchers"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.some(x => x.code == pm.collectionVariables.get('fmPlat'))).to.be.true;
+    language: text/javascript
+order: 6000

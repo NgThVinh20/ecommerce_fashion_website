@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/products/{{fmProduct}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const sku = pm.response.json().data.skus.find(s => s.is_active && s.stock >= 10);
+      pm.expect(sku, 'Không có biến thể nào còn từ 10 hàng').to.exist;
+      pm.collectionVariables.set('fmSku', sku.id_sku);
+      pm.collectionVariables.set('fmSkuPrice', sku.price);
+      pm.collectionVariables.set('fmStock0', sku.stock);
+    language: text/javascript
+order: 5000

@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "khong-ton-tai@fmtlu.test",
+      "password": "SaiMatKhau123"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const n = Number(pm.collectionVariables.get('fmN') || 0) + 1;
+      pm.collectionVariables.set('fmN', n);
+      if (pm.response.code === 429) {
+        pm.collectionVariables.set('fmHit', n);
+        pm.collectionVariables.set('fmRetry', pm.response.headers.get('Retry-After'));
+      } else if (n < 40) {
+        postman.setNextRequest(pm.info.requestName);
+      }
+    language: text/javascript
+order: 2000

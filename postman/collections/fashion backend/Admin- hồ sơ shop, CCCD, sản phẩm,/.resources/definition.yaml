@@ -1,0 +1,35 @@
+$kind: collection
+name: "Fashion Market TLU - Admin: hồ sơ shop, CCCD, sản phẩm, đơn hàng"
+description: |-
+  Bộ kiểm thử trang quản trị: duyệt/từ chối/khóa shop, xem CCCD đã mã hóa, kiểm duyệt sản phẩm, xem đơn và hoàn tiền.
+
+  Chuẩn bị: fmAdminEmail/fmAdminPassword; fmApplicantEmail là một tài khoản KHÁCH chưa mở shop (hoặc shop đang chờ duyệt/bị từ chối); thư mục 2 cần chọn 2 file ảnh bất kỳ (JPG/PNG, dưới 5 MB) vào trường cccd_front và cccd_back. Chạy lại được nhiều lần: bộ này kết thúc với hồ sơ ở trạng thái chờ duyệt. Cần shippingSecret nếu chạy thư mục 6.
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  fmApplicantEmail: khach-khoa@fmtlu.test
+  fmApplicantPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmOrder: ""
+  fmSub: ""
+  fmItem: ""
+  fmGrand: ""
+  fmItemsTotal: ""
+  fmTracking: ""
+  fmCartItem: ""
+  fmIdemKey: ""
+  whBody: ""
+  whSig: ""
+  fmShop: ""
+  fmShopSlug: ""
+  fmSellerShop: ""
+  fmCccd: ""
+  fmCccdLast4: ""
+  fmStamp: ""

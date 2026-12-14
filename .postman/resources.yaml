@@ -8,6 +8,15 @@ cloudResources:
   collections:
     ../postman/collections/products-public - nhánh 2: c04318ef-1b83-4848-8d76-1034fa59a09f
     ../postman/collections/cart - giỏ hàng: f3b04980-c3a2-466a-b2c3-3c5a9cc689bd
+    ../postman/collections/Fashion Market TLU - Giới hạn số request (rate limit): 678b4c5f-15e3-481a-ae1e-5b42f7c1cf64
+    ../postman/collections/Fashion Market TLU - Ví và rút tiền: aebfef1d-c5c4-4a71-a86a-0ca5b1d755da
+    ../postman/collections/Fashion Market TLU - Đánh giá sản phẩm: 3e5fdaaa-d6c2-4575-995e-56c86eb134a0
+    ../postman/collections/Fashion Market TLU - Xác thực và phiên đăng nhập: cdbbca64-85df-4c66-93e4-12ddccf48816
+    ../postman/collections/Fashion Market TLU - Thanh toán VNPay (IPN mô phỏng): dcd60da9-fcee-475f-a6c3-0bc72242dcbd
+    ../postman/collections/Fashion Market TLU - Admin- hồ sơ shop, CCCD, sản phẩm,: 967adc74-361b-4ce9-af36-431b90c739da
+    ../postman/collections/Fashion Market TLU - Voucher: a6e23488-c780-4ed1-bda6-f724c14e296e
+    ../postman/collections/Fashion Market TLU - Đặt hàng và giao hàng: 330d449a-d44b-43d2-913e-403edbc874fe
+    ../postman/collections/Fashion Market TLU - Full flow (kiểm thử tổng thể): 7b4a7609-86ca-4bb9-b05e-c45fd39fb3de
 
 # All resources in the `postman/` folder are automatically registered in Local View.
 # Point to additional files outside the `postman/` folder to register them individually. Example:

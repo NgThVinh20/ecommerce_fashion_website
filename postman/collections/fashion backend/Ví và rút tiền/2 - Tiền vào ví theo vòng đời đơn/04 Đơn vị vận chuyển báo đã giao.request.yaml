@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/shipping/webhook"
+method: POST
+headers:
+  X-Signature: "{{whSig}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{whBody}}"
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const secret = pm.variables.get('shippingSecret');
+      if (!secret) throw new Error('Chưa điền biến shippingSecret (SHIPPING_WEBHOOK_SECRET trong .env)');
+      const ev = {tracking_code: pm.collectionVariables.get('fmTracking'), status: 'DELIVERED', timestamp: Date.now()};
+
+      const payload = [ev.tracking_code, ev.status, ev.reason || '', ev.timestamp].join('|');
+      const sig = CryptoJS.HmacSHA256(payload, secret).toString(CryptoJS.enc.Hex);
+      pm.collectionVariables.set('whBody', JSON.stringify(ev));
+      pm.collectionVariables.set('whSig', sig);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 7000

@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/orders/{{fmSub}}/ship"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [409, 422]', () => pm.expect([409, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 2000

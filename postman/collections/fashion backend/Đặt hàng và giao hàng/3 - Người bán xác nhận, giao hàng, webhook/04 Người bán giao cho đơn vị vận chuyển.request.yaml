@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/orders/{{fmSub}}/ship"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.status).to.eql('SHIPPING');
+      pm.expect(d.tracking_code).to.match(/^VD[A-Z0-9]{10}$/);
+      pm.collectionVariables.set('fmTracking', d.tracking_code);
+    language: text/javascript
+order: 4000

@@ -1,0 +1,26 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders"
+method: POST
+headers:
+  Idempotency-Key: test-key-0001
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cart_item_ids": [
+        1
+      ],
+      "voucher_codes": [],
+      "receiver_name": "Nguyen Van A",
+      "receiver_phone": "0912345678",
+      "shipping_address": "123 Duong Lang, Dong Da, Ha Noi",
+      "payment_method": "COD"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 1000

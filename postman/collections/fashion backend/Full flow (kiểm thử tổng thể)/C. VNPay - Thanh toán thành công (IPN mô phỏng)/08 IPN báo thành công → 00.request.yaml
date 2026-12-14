@@ -1,0 +1,35 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/payments/vnpay/ipn?{{fmQuery}}"
+method: GET
+queryParams:
+  "{{fmQuery}}": null
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const secret = pm.variables.get('vnpHashSecret');
+      const tmn = pm.variables.get('vnpTmnCode');
+      if (!secret || !tmn) throw new Error('Chưa điền vnpHashSecret / vnpTmnCode');
+      const pad = (n) => String(n).padStart(2, '0');
+      const vn = new Date(Date.now() + 7 * 3600 * 1000);
+      const payDate = vn.getUTCFullYear() + pad(vn.getUTCMonth() + 1) + pad(vn.getUTCDate()) + pad(vn.getUTCHours()) + pad(vn.getUTCMinutes()) + pad(vn.getUTCSeconds());
+      const txNo = String(Math.floor(10000000 + Math.random() * 89999999));
+      const params = {
+        vnp_Amount: String((Number(pm.collectionVariables.get('fmGrand')) + 0) * 100),
+        vnp_BankCode: 'NCB', vnp_BankTranNo: 'VNP' + txNo, vnp_CardType: 'ATM',
+        vnp_OrderInfo: 'Thanhtoandonhang', vnp_PayDate: payDate, vnp_ResponseCode: '00', vnp_TmnCode: tmn,
+        vnp_TransactionNo: txNo, vnp_TransactionStatus: '00', vnp_TxnRef: pm.collectionVariables.get('fmTxn'),
+      };
+      const enc = (v) => encodeURIComponent(v).replace(/%20/g, '+');
+      const raw = Object.keys(params).sort().map((k) => enc(k) + '=' + enc(params[k])).join('&');
+      let sig = CryptoJS.HmacSHA512(raw, secret).toString(CryptoJS.enc.Hex);
+
+      pm.collectionVariables.set('fmQuery', raw + '&vnp_SecureHash=' + sig);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().RspCode).to.eql('00');
+    language: text/javascript
+order: 10000

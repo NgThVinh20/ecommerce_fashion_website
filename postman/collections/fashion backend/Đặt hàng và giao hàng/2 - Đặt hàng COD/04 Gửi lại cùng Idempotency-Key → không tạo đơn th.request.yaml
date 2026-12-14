@@ -1,0 +1,32 @@
+$kind: http-request
+name: 04 Gửi lại cùng Idempotency-Key → không tạo đơn thứ hai
+url: "{{baseUrl}}/api/v1/orders"
+method: POST
+headers:
+  Idempotency-Key: "{{fmIdemKey}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cart_item_ids": [
+        {{fmCartItem}}
+      ],
+      "voucher_codes": [],
+      "receiver_name": "Nguyen Van A",
+      "receiver_phone": "0912345678",
+      "shipping_address": "123 Duong Lang, Dong Da, Ha Noi",
+      "payment_method": "COD"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái [200, 201]', () => pm.expect([200, 201]).to.include(pm.response.code));
+      pm.expect(pm.response.json().data.id_order).to.eql(Number(pm.collectionVariables.get('fmOrder')));
+      pm.expect(pm.response.headers.get('Idempotent-Replayed')).to.eql('true');
+    language: text/javascript
+order: 4000

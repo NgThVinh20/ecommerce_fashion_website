@@ -1,0 +1,13 @@
+$kind: http-request
+name: 10 Shop của người bán cũ chưa có CCCD → không lộ lỗi hệ thống
+url: "{{baseUrl}}/api/v1/admin/shops/{{fmSellerShop}}/identity"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));
+    language: text/javascript
+order: 10000

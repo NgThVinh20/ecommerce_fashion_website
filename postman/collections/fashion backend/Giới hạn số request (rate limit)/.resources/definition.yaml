@@ -1,0 +1,23 @@
+$kind: collection
+description: |-
+  Kiểm thử giới hạn số request bằng Redis: ghi dữ liệu 60 lần/phút mỗi người, đăng nhập/đăng ký 20 lần/15 phút mỗi IP.
+
+  CẢNH BÁO: bộ này cố ý làm IP của bạn bị chặn đăng nhập tới 15 phút và người mua bị chặn ghi 1 phút. Cần RATE_LIMIT_ENABLED=true. Chạy bộ này SAU CÙNG, rồi xóa bộ đếm trong Redis để dùng tiếp:
+    redis-cli --scan --pattern "rl:*" | xargs redis-cli del
+  (hoặc docker exec <tên container redis> sh -c "redis-cli --scan --pattern 'rl:*' | xargs redis-cli del"). Chạy trong Postman Runner (không bấm Send từng request), điền fmAdminEmail/fmAdminPassword.
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  fmApplicantEmail: khach-khoa@fmtlu.test
+  fmApplicantPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmN: ""
+  fmHit: ""
+  fmRetry: ""

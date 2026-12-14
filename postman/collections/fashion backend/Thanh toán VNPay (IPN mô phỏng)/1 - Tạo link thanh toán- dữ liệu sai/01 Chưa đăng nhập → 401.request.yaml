@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders/1/payments/vnpay"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 401', () => pm.response.to.have.status(401));
+    language: text/javascript
+order: 1000

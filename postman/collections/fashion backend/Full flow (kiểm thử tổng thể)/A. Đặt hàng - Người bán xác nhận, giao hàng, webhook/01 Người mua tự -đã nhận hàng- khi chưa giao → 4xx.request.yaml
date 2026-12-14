@@ -1,0 +1,18 @@
+$kind: http-request
+name: 01 Người mua tự "đã nhận hàng" khi chưa giao → 4xx
+url: "{{baseUrl}}/api/v1/orders/sub-orders/{{fmSub}}/complete"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [409, 422]', () => pm.expect([409, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 1000

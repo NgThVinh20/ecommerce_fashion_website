@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/products/{{fmProduct}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const sku = pm.response.json().data.skus.find(s => s.id_sku == pm.collectionVariables.get('fmSku'));
+      pm.expect(sku.stock).to.eql(Number(pm.collectionVariables.get('fmStock0')) - 2);
+    language: text/javascript
+order: 9000

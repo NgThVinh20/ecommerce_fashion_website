@@ -1,0 +1,23 @@
+$kind: http-request
+name: 06 Email viết hoa vẫn đăng nhập được (chuẩn hóa chữ thường)
+url: "{{baseUrl}}/api/v1/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{fmUpperEmail}}",
+      "password": "{{fmBuyerPassword}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmUpperEmail', pm.variables.get('fmBuyerEmail').toUpperCase());
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 6000

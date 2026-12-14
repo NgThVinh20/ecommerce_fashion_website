@@ -1,0 +1,21 @@
+$kind: collection
+description: |-
+  Bộ kiểm thử đặt hàng (COD), idempotency, hủy đơn, người bán xác nhận và giao hàng, webhook vận chuyển có chữ ký.
+
+  Chuẩn bị: điền fmAdminEmail/fmAdminPassword; người bán và người mua mặc định là tài khoản mẫu (seed:demo). shippingSecret = SHIPPING_WEBHOOK_SECRET trong .env. Chạy tuần tự từ thư mục 0 đến hết.
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmIdemKey: ""
+  fmCartItem: ""
+  fmOrder: ""
+  fmSub: ""
+  fmTracking: ""

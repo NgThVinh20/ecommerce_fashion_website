@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/vouchers"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const t = Date.now().toString(36).toUpperCase();
+      pm.collectionVariables.set('fmCode', 'PT' + t);
+      pm.collectionVariables.set('fmStart', new Date(Date.now() - 60000).toISOString());
+      pm.collectionVariables.set('fmFutureStart', new Date(Date.now() + 86400000).toISOString());
+      pm.collectionVariables.set('fmEnd', new Date(Date.now() + 10 * 86400000).toISOString());
+      pm.collectionVariables.set('fmFutureEnd', new Date(Date.now() + 11 * 86400000).toISOString());
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 1000

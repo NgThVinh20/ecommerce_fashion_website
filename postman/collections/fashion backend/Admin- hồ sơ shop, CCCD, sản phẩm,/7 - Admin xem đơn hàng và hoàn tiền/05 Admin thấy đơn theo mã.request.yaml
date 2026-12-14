@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/orders?limit=50"
+method: GET
+queryParams:
+  limit: "50"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.some(o => o.id_sub_order == pm.collectionVariables.get('fmSub') || o.id_order == pm.collectionVariables.get('fmOrder'))).to.be.true;
+    language: text/javascript
+order: 6000

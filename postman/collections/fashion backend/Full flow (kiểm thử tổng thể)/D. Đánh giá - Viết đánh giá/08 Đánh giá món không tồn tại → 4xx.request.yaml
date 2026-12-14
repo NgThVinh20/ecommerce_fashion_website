@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/reviews"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: id_sub_order_item
+      value: "999999999"
+    - type: text
+      key: rating
+      value: "5"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [403, 404, 422]', () => pm.expect([403, 404, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 11000

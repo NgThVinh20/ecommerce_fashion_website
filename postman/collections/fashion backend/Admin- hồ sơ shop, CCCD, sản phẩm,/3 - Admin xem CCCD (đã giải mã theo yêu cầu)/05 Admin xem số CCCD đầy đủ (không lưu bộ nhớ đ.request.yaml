@@ -1,0 +1,18 @@
+$kind: http-request
+name: 05 Admin xem số CCCD đầy đủ (không lưu bộ nhớ đệm)
+url: "{{baseUrl}}/api/v1/admin/shops/{{fmShop}}/identity"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.cccd_number).to.match(/^\d{12}$/);
+      pm.expect(d.cccd_number.slice(-4)).to.eql(pm.collectionVariables.get('fmCccdLast4'));
+      pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store');
+    language: text/javascript
+order: 5000

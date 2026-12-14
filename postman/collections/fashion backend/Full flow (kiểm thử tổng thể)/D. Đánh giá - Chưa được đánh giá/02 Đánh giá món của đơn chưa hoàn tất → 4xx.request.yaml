@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/reviews"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: id_sub_order_item
+      value: "{{fmItem}}"
+    - type: text
+      key: rating
+      value: "5"
+    - type: text
+      key: comment
+      value: Chưa nhận được hàng
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [409, 422, 403]', () => pm.expect([409, 422, 403]).to.include(pm.response.code));
+    language: text/javascript
+order: 3000

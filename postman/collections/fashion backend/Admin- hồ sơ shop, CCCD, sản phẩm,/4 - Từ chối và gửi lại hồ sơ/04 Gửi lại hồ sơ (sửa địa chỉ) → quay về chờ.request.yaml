@@ -1,0 +1,23 @@
+$kind: http-request
+name: 04 Gửi lại hồ sơ (sửa địa chỉ) → quay về chờ duyệt
+url: "{{baseUrl}}/api/v1/shops/info"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "address": "99 Nguyen Trai, Thanh Xuan, Ha Noi"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmApplicantToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.status).to.eql('PENDING');
+    language: text/javascript
+order: 4000

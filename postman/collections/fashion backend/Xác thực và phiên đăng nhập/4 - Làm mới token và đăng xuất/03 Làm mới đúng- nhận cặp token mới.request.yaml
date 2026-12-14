@@ -1,0 +1,24 @@
+$kind: http-request
+name: "03 Làm mới đúng: nhận cặp token mới"
+url: "{{baseUrl}}/api/v1/auth/refresh"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refreshToken": "{{fmRT}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.refreshToken).to.not.eql(pm.collectionVariables.get('fmRT'));
+      pm.collectionVariables.set('fmRT2', d.refreshToken);
+      pm.collectionVariables.set('fmAT', d.accessToken);
+    language: text/javascript
+order: 3000

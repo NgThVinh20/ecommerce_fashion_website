@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/withdrawals"
+method: POST
+headers:
+  Idempotency-Key: "{{fmIdemW}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": {{fmMin}}
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmIdemW', 'wd-' + Date.now() + '-' + Math.floor(Math.random()*1e6));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.expect(d.status).to.eql('PENDING');
+      pm.collectionVariables.set('fmW1', d.id_withdrawal);
+      pm.collectionVariables.set('fmWFee', d.fee);
+    language: text/javascript
+order: 1000

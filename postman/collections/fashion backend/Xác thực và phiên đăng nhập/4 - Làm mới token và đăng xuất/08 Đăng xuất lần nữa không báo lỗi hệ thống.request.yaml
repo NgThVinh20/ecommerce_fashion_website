@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/logout"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "refreshToken": "{{fmRT2}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [200, 204, 401]', () => pm.expect([200, 204, 401]).to.include(pm.response.code));
+    language: text/javascript
+order: 8000

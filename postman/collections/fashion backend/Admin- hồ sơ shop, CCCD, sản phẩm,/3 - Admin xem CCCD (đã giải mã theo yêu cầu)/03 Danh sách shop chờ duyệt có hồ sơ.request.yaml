@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/shops?status=PENDING&limit=50"
+method: GET
+queryParams:
+  status: PENDING
+  limit: "50"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.some(s => s.id_shop == pm.collectionVariables.get('fmShop'))).to.be.true;
+    language: text/javascript
+order: 3000

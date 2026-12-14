@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/withdrawals?status=REJECTED"
+method: GET
+queryParams:
+  status: REJECTED
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.some(w => w.id_withdrawal == pm.collectionVariables.get('fmW3'))).to.be.true;
+    language: text/javascript
+order: 18000

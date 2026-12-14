@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/reviews/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(JSON.stringify(pm.response.json().data)).to.include(pm.collectionVariables.get('fmComment'));
+    language: text/javascript
+order: 16000

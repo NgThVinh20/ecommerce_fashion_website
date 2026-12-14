@@ -1,0 +1,35 @@
+$kind: collection
+description: |-
+  Bộ kiểm thử ví người bán và rút tiền: tiền vào ví chờ khi giao hàng, sang khả dụng khi hoàn tất, rút tiền, hủy, admin duyệt chi hoặc từ chối.
+
+  Yêu cầu: shippingSecret (SHIPPING_WEBHOOK_SECRET), fmAdminEmail/fmAdminPassword, và hạn mức rút trong ngày còn đủ cho 3 lệnh rút tối thiểu (đặt WITHDRAWAL_DAILY_LIMIT lớn khi test, ví dụ 50000000). Người bán cần có thông tin ngân hàng.
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmOrder: ""
+  fmSub: ""
+  fmItem: ""
+  fmGrand: ""
+  fmItemsTotal: ""
+  fmTracking: ""
+  fmCartItem: ""
+  fmIdemKey: ""
+  whBody: ""
+  whSig: ""
+  fmPending0: ""
+  fmAvail0: ""
+  fmW1: ""
+  fmW2: ""
+  fmW3: ""
+  fmMin: ""
+  fmAvail1: ""
+  fmIdemW: ""
+  fmWFee: ""

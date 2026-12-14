@@ -1,0 +1,21 @@
+$kind: http-request
+name: 07 Đặt lại mật khẩu OTP sai/hết hạn → lỗi
+url: "{{baseUrl}}/api/v1/auth/password/reset"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "khong-co-nguoi-nay@fmtlu.test",
+      "otp": "123456",
+      "new_password": "MatKhauMoi123"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [400, 410, 422]', () => pm.expect([400, 410, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 7000

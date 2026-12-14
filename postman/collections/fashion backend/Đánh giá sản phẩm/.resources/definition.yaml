@@ -1,0 +1,25 @@
+$kind: collection
+description: "Bộ kiểm thử đánh giá: chỉ được đánh giá món của đơn đã hoàn tất, mỗi món một lần, admin ẩn/hiện. Cần shippingSecret (SHIPPING_WEBHOOK_SECRET) và fmAdminEmail/fmAdminPassword."
+variables:
+  baseUrl: http://localhost:3000
+  fmAdminEmail: ""
+  fmAdminPassword: ""
+  fmSellerEmail: seller-hamoc@fmtlu.test
+  fmSellerPassword: Demo@2026
+  fmBuyerEmail: khach-chi@fmtlu.test
+  fmBuyerPassword: Demo@2026
+  shippingSecret: ""
+  vnpHashSecret: ""
+  vnpTmnCode: ""
+  fmOrder: ""
+  fmSub: ""
+  fmItem: ""
+  fmGrand: ""
+  fmItemsTotal: ""
+  fmTracking: ""
+  fmCartItem: ""
+  fmIdemKey: ""
+  whBody: ""
+  whSig: ""
+  fmReview: ""
+  fmComment: ""

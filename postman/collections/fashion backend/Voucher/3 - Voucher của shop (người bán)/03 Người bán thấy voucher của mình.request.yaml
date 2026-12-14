@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/vouchers?q={{fmShopV}}"
+method: GET
+queryParams:
+  q: "{{fmShopV}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().data.length).to.eql(1);
+    language: text/javascript
+order: 4000

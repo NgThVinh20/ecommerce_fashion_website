@@ -1,0 +1,38 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders"
+method: POST
+headers:
+  Idempotency-Key: "{{fmIdemKey}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "cart_item_ids": [
+        {{fmCartItem}}
+      ],
+      "voucher_codes": [],
+      "receiver_name": "Nguyen Van A",
+      "receiver_phone": "0912345678",
+      "shipping_address": "123 Duong Lang, Dong Da, Ha Noi",
+      "payment_method": "COD"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmIdemKey', 'order-' + Date.now() + '-' + Math.floor(Math.random()*1e6));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data;
+      pm.collectionVariables.set('fmOrder', d.id_order);
+      pm.collectionVariables.set('fmSub', d.sub_orders[0].id_sub_order);
+      pm.collectionVariables.set('fmItem', d.sub_orders[0].items[0].id_sub_order_item);
+      pm.collectionVariables.set('fmGrand', d.grand_total);
+      pm.collectionVariables.set('fmItemsTotal', d.sub_orders[0].items_total);
+    language: text/javascript
+order: 2000

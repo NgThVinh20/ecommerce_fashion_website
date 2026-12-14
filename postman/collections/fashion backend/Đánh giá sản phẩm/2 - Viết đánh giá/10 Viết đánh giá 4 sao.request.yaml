@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/reviews"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: id_sub_order_item
+      value: "{{fmItem}}"
+    - type: text
+      key: rating
+      value: "4"
+    - type: text
+      key: comment
+      value: "{{fmComment}}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmComment', 'Danh gia kiem thu ' + Date.now());
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 201', () => pm.response.to.have.status(201));
+      const d = pm.response.json().data; pm.expect(d.rating).to.eql(4); pm.collectionVariables.set('fmReview', d.id_review);
+    language: text/javascript
+order: 13000

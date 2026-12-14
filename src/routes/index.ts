@@ -13,6 +13,7 @@ import { paymentRoutes } from '../modules/payments/payments.routes';
 import { publicVoucherRoutes } from '../modules/vouchers/vouchers.routes';
 import { shippingRoutes } from '../modules/shipping/shipping.routes';
 import { reviewRoutes } from '../modules/reviews/reviews.routes';
+import { bankRoutes } from '../modules/banks/banks.routes';
 export const apiRoutes = Router();
 
 // Giới hạn request cho mọi API ghi dữ liệu; optionalAuth đọc token (nếu có) để đếm theo người dùng thay vì theo IP
@@ -31,3 +32,4 @@ apiRoutes.use('/payments', paymentRoutes);
 apiRoutes.use('/vouchers', publicVoucherRoutes);
 apiRoutes.use('/shipping', shippingRoutes);
 apiRoutes.use('/reviews', reviewRoutes);
+apiRoutes.use('/banks', bankRoutes);

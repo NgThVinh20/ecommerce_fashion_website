@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/wallet"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data; pm.collectionVariables.set('fmPending0', d.pending_balance); pm.collectionVariables.set('fmAvail0', d.available_balance);
+    language: text/javascript
+order: 1000

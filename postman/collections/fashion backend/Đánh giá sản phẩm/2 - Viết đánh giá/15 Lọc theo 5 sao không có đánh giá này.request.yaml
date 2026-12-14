@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/products/{{fmProduct}}/reviews?rating=5"
+method: GET
+queryParams:
+  rating: "5"
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(JSON.stringify(pm.response.json().data)).to.not.include(pm.collectionVariables.get('fmComment'));
+    language: text/javascript
+order: 18000

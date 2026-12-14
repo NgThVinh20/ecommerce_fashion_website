@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/wallet"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const w = pm.response.json().data.withdrawal;
+      pm.collectionVariables.set('fmMin', w.min_amount);
+      pm.expect(w.remaining_today, 'Hạn mức rút hôm nay không đủ cho 3 lệnh: tăng WITHDRAWAL_DAILY_LIMIT trong .env').to.be.at.least(w.min_amount * 3);
+    language: text/javascript
+order: 7000

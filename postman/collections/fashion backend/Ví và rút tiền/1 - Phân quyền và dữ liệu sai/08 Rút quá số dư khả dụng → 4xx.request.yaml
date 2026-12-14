@@ -1,0 +1,24 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/seller/withdrawals"
+method: POST
+headers:
+  Idempotency-Key: "{{fmIdemW}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "amount": 900000000
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmSellerToken}}"
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmIdemW', 'wd-' + Date.now() + '-' + Math.floor(Math.random()*1e6));
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [409, 422]', () => pm.expect([409, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 8000

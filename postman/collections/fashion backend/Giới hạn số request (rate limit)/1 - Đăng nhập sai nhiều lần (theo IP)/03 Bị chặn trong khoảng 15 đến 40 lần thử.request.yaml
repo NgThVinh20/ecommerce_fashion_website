@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/categories"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const hit = Number(pm.collectionVariables.get('fmHit'));
+      pm.expect(hit, 'Không bị chặn sau 40 lần: kiểm tra RATE_LIMIT_ENABLED=true').to.be.within(5, 40);
+      pm.expect(Number(pm.collectionVariables.get('fmRetry'))).to.be.within(1, 900);
+    language: text/javascript
+order: 3000

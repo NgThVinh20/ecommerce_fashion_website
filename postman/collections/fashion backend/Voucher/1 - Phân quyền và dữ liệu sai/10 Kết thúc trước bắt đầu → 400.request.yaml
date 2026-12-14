@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/vouchers"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "code": "{{fmCode}}",
+      "name": "Voucher kiểm thử",
+      "discount_type": "FIXED",
+      "discount_value": 20000,
+      "max_discount": null,
+      "min_order_value": 0,
+      "usage_limit": 5,
+      "start_at": "{{fmFutureStart}}",
+      "end_at": "{{fmStart}}"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 400', () => pm.response.to.have.status(400));
+    language: text/javascript
+order: 11000

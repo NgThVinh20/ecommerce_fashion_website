@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/payments/vnpay/ipn?vnp_TxnRef=ABC"
+method: GET
+queryParams:
+  vnp_TxnRef: ABC
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(pm.response.json().RspCode).to.eql('97');
+    language: text/javascript
+order: 7000

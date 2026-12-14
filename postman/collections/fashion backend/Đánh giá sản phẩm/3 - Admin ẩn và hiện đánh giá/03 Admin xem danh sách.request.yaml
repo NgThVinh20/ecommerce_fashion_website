@@ -1,0 +1,17 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/admin/reviews?status=VISIBLE&limit=50"
+method: GET
+queryParams:
+  status: VISIBLE
+  limit: "50"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmAdminToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      pm.expect(JSON.stringify(pm.response.json().data)).to.include(pm.collectionVariables.get('fmComment'));
+    language: text/javascript
+order: 3000

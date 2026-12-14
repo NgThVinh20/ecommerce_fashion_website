@@ -1,0 +1,25 @@
+$kind: http-request
+name: "08 Hủy đơn đã thanh toán có lý do: tạo yêu cầu hoàn tiền"
+url: "{{baseUrl}}/api/v1/orders/sub-orders/{{fmSub}}/cancel"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Đặt nhầm sản phẩm, muốn hoàn tiền"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const o = pm.response.json().data.sub_orders.find(s => s.id_sub_order == pm.collectionVariables.get('fmSub'));
+      pm.expect(o.status).to.eql('CANCELLED');
+      pm.expect(o.refund_status).to.eql('REQUESTED');
+    language: text/javascript
+order: 11000

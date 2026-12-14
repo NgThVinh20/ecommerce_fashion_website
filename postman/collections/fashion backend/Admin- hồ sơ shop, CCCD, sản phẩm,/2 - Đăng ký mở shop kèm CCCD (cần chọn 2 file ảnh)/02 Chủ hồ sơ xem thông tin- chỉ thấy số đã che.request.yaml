@@ -1,0 +1,19 @@
+$kind: http-request
+name: "02 Chủ hồ sơ xem thông tin: chỉ thấy số đã che"
+url: "{{baseUrl}}/api/v1/shops/info"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmApplicantToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.identity.submitted).to.be.true;
+      pm.expect(d.identity.cccd_masked).to.match(/^\*{8}\d{4}$/);
+      pm.collectionVariables.set('fmShop', d.id_shop);
+      pm.collectionVariables.set('fmCccdLast4', d.identity.cccd_masked.slice(-4));
+    language: text/javascript
+order: 2000

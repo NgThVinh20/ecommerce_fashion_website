@@ -9,7 +9,8 @@ import { v2 as cloudinary, type UploadApiResponse } from 'cloudinary';
 import { env } from '../config/env';
 import './cloudinary'; // nạp cấu hình Cloudinary
 
-const SAFE_ID = /^[\w\-/]+\.bin$/;
+// Tên file không có đuôi: Cloudinary từ chối một số đuôi (ví dụ .bin). Vẫn nhận public_id cũ có đuôi .bin.
+const SAFE_ID = /^[\w\-/]+(\.bin)?$/;
 
 function localPath(publicId: string) {
   if (!SAFE_ID.test(publicId) || publicId.includes('..')) throw new Error('public_id không hợp lệ');
@@ -18,7 +19,7 @@ function localPath(publicId: string) {
 
 /** Lưu nội dung đã mã hóa, trả về public_id để lưu trong CSDL. */
 export async function putPrivate(content: Buffer, folder: string): Promise<string> {
-  const public_id = `${folder}/${randomUUID()}.bin`;
+  const public_id = `${folder}/${randomUUID()}`;
   if (env.PRIVATE_STORAGE_DIR) {
     const file = localPath(public_id);
     await mkdir(path.dirname(file), { recursive: true });

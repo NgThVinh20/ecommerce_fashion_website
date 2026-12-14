@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/orders/{{fmOrder}}/payments/vnpay"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: "{}"
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái [409, 422]', () => pm.expect([409, 422]).to.include(pm.response.code));
+      pm.expect(pm.response.json().error.code).to.eql('ORDER_ALREADY_PAID');
+    language: text/javascript
+order: 14000

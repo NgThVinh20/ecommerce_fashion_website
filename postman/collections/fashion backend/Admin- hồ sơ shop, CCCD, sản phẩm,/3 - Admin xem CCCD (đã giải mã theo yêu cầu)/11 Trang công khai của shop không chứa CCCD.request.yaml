@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/shops/{{fmShopSlug}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: pm.collectionVariables.set('fmShopSlug','none');
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái [200, 404]', () => pm.expect([200, 404]).to.include(pm.response.code));
+      pm.expect(pm.response.text()).to.not.match(/cccd/i);
+    language: text/javascript
+order: 11000

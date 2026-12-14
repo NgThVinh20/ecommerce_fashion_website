@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/shipping/webhook"
+method: POST
+headers:
+  X-Signature: "{{whSig}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: "{{whBody}}"
+auth:
+  type: noauth
+scripts:
+  - type: beforeRequest
+    code: |-
+      const secret = pm.variables.get('shippingSecret');
+      if (!secret) throw new Error('Chưa điền biến shippingSecret');
+      const ev = {tracking_code: 'VDAAAAAAAAAA', status: 'DELIVERED', timestamp: Date.now() };
+
+      const payload = [ev.tracking_code, ev.status, ev.reason || '', ev.timestamp].join('|');
+      let sig = CryptoJS.HmacSHA256(payload, secret).toString(CryptoJS.enc.Hex);
+
+      pm.collectionVariables.set('whBody', JSON.stringify(ev));
+      pm.collectionVariables.set('whSig', sig);
+    language: text/javascript
+  - type: afterResponse
+    code: pm.test('Mã trạng thái [404, 422]', () => pm.expect([404, 422]).to.include(pm.response.code));
+    language: text/javascript
+order: 8000

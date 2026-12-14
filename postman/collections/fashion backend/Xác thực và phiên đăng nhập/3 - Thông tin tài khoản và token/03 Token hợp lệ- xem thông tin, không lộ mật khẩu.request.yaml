@@ -1,0 +1,17 @@
+$kind: http-request
+name: "03 Token hợp lệ: xem thông tin, không lộ mật khẩu"
+url: "{{baseUrl}}/api/v1/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{fmAT}}
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+      const d = pm.response.json().data;
+      pm.expect(d.email).to.eql(pm.variables.get('fmBuyerEmail'));
+      pm.expect(JSON.stringify(d)).to.not.match(/password|hash/i);
+    language: text/javascript
+order: 3000

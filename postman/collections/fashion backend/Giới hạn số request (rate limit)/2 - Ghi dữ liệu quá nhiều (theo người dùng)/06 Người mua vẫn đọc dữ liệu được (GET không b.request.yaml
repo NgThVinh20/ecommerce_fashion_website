@@ -1,0 +1,13 @@
+$kind: http-request
+name: 06 Người mua vẫn đọc dữ liệu được (GET không bị đếm)
+url: "{{baseUrl}}/api/v1/cart"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{fmBuyerToken}}"
+scripts:
+  - type: afterResponse
+    code: pm.test('Mã trạng thái 200', () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 5000

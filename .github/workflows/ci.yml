@@ -1,0 +1,59 @@
+# Chạy tự động mỗi khi push lên main hoặc mở pull request:
+#   1. check: cài thư viện, sinh Prisma Client, kiểm tra kiểu, lint, chạy kiểm thử đơn vị
+#   2. secrets: quét khóa bí mật bị commit nhầm (gitleaks) trên toàn bộ lịch sử git
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+
+      - name: Cài thư viện
+        run: yarn install --frozen-lockfile
+
+      - name: Sinh Prisma Client
+        run: yarn prisma generate
+
+      - name: Kiểm tra kiểu
+        run: yarn typecheck
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Kiểm thử đơn vị
+        run: yarn test
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # lấy cả lịch sử để quét mọi commit
+
+      - name: Quét khóa bí mật
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
